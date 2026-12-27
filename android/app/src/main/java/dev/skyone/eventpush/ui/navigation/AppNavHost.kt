@@ -1,5 +1,10 @@
 package dev.skyone.eventpush.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,6 +99,22 @@ fun AppNavHost(
     NavHost(
         navController = navController,
         startDestination = startDestination,
+        enterTransition = {
+            slideInHorizontally(animationSpec = tween(280)) { (it * 0.15f).toInt() } +
+                fadeIn(animationSpec = tween(220))
+        },
+        exitTransition = {
+            slideOutHorizontally(animationSpec = tween(280)) { -(it * 0.08f).toInt() } +
+                fadeOut(animationSpec = tween(180))
+        },
+        popEnterTransition = {
+            slideInHorizontally(animationSpec = tween(280)) { -(it * 0.08f).toInt() } +
+                fadeIn(animationSpec = tween(220))
+        },
+        popExitTransition = {
+            slideOutHorizontally(animationSpec = tween(280)) { (it * 0.15f).toInt() } +
+                fadeOut(animationSpec = tween(180))
+        },
     ) {
         composable(Routes.SETUP) {
             SetupScreen(

@@ -12,6 +12,7 @@ server/data/
 android/.gradle/
 android/build/
 android/*/build/
+android/*/release/
 android/local.properties
 *.keystore
 *.jks

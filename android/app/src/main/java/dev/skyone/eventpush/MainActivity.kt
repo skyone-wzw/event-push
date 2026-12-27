@@ -5,7 +5,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import dev.skyone.eventpush.push.NotificationHelper
 import dev.skyone.eventpush.ui.navigation.AppNavHost
 import dev.skyone.eventpush.ui.navigation.DeepLinkTarget
@@ -22,11 +26,16 @@ class MainActivity : ComponentActivity() {
         val container = (application as EventPushApp).container
         setContent {
             EventPushTheme {
-                AppNavHost(
-                    container = container,
-                    deepLink = pendingDeepLink.value,
-                    onDeepLinkConsumed = { pendingDeepLink.value = null },
-                )
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    AppNavHost(
+                        container = container,
+                        deepLink = pendingDeepLink.value,
+                        onDeepLinkConsumed = { pendingDeepLink.value = null },
+                    )
+                }
             }
         }
     }
