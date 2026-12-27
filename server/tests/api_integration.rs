@@ -7,7 +7,9 @@ use base64::engine::general_purpose::STANDARD;
 use event_push_server::config::Config;
 use event_push_server::crypto::decrypt_payload;
 use event_push_server::db::{DeviceRepository, init_pool};
-use event_push_server::models::EventEnvelope;
+use event_push_server::models::{
+    BackupStatus, BackupTask, BackupTaskStatus, EventEnvelope, EventPayload,
+};
 use event_push_server::pusher::Pusher;
 use event_push_server::routes::{AppState, build_router};
 use http::{HeaderMap, Request, StatusCode, header};
@@ -355,4 +357,185 @@ async fn broadcast_encrypts_per_device_and_skips_disabled() {
     assert_eq!(env1.v, 1);
     assert_eq!(env1.source.as_deref(), Some("ci"));
     assert!(decrypt_payload(&p1.body, &key2).is_err());
+}
+
+#[tokio::test]
+async fn broadcast_backup_report_and_auto_computes_duration() {
+    let app = setup_app().await;
+    let (mock_base, captured) = start_mock_push_server().await;
+    let key = [0xD4u8; 32];
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/client/devices")
+                .header(header::AUTHORIZATION, format!("Bearer {CLIENT_TOKEN}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "name": "pixel",
+                        "endpoint": format!("{mock_base}/backup-topic"),
+                        "aes_key": STANDARD.encode(key),
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "type": "backup_report",
+                        "source": "backup-cron",
+                        "payload": {
+                            "status": "failed",
+                            "host": " server-01 ",
+                            "started_at": 1735264800,
+                            "finished_at": 1735264820,
+                            "message": "  ",
+                            "tasks": [
+                                { "name": "database", "status": "success", "duration_secs": 3 },
+                                { "name": "files", "status": "failed", "duration_secs": 15, "message": " exit=1 " },
+                                { "name": "config", "status": "skipped", "message": "disabled" }
+                            ]
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let summary = json_body(res).await;
+    assert_eq!(summary["total_devices"], 1);
+    assert_eq!(summary["succeeded"], 1);
+
+    let pushes = captured.lock().unwrap().clone();
+    assert_eq!(pushes.len(), 1);
+    let env: EventEnvelope =
+        serde_json::from_slice(&decrypt_payload(&pushes[0].body, &key).unwrap()).unwrap();
+    assert_eq!(env.source.as_deref(), Some("backup-cron"));
+    assert_eq!(
+        env.payload,
+        EventPayload::BackupReport {
+            status: BackupStatus::Failed,
+            host: "server-01".to_string(),
+            started_at: Some(1735264800),
+            finished_at: Some(1735264820),
+            duration_secs: Some(20),
+            message: None,
+            tasks: vec![
+                BackupTask {
+                    name: "database".to_string(),
+                    status: BackupTaskStatus::Success,
+                    duration_secs: Some(3),
+                    message: None,
+                },
+                BackupTask {
+                    name: "files".to_string(),
+                    status: BackupTaskStatus::Failed,
+                    duration_secs: Some(15),
+                    message: Some("exit=1".to_string()),
+                },
+                BackupTask {
+                    name: "config".to_string(),
+                    status: BackupTaskStatus::Skipped,
+                    duration_secs: None,
+                    message: Some("disabled".to_string()),
+                },
+            ],
+        }
+    );
+}
+
+#[tokio::test]
+async fn backup_report_validation_rejects_invalid_payloads() {
+    let app = setup_app().await;
+
+    let validation_cases = vec![
+        json!({
+            "type": "backup_report",
+            "payload": { "status": "success", "host": "   " }
+        }),
+        json!({
+            "type": "backup_report",
+            "payload": {
+                "status": "success",
+                "host": "server-01",
+                "tasks": [{ "name": " ", "status": "success" }]
+            }
+        }),
+        json!({
+            "type": "backup_report",
+            "payload": {
+                "status": "success",
+                "host": "server-01",
+                "started_at": 100,
+                "finished_at": 90
+            }
+        }),
+        json!({
+            "type": "backup_report",
+            "payload": {
+                "status": "success",
+                "host": "server-01",
+                "started_at": -1
+            }
+        }),
+    ];
+
+    for payload in validation_cases {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/events")
+                    .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST, "payload: {payload}");
+    }
+
+    // Unknown status enum rejected during JSON deserialization
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "type": "backup_report",
+                        "payload": {
+                            "status": "unknown_status",
+                            "host": "server-01"
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(res.status().is_client_error());
 }

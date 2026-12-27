@@ -1,5 +1,6 @@
 package dev.skyone.eventpush.events
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +21,46 @@ data class PlainTextPayload(
     val body: String,
 )
 
+@Serializable
+enum class BackupStatus {
+    @SerialName("success") SUCCESS,
+    @SerialName("partial") PARTIAL,
+    @SerialName("failed") FAILED,
+}
+
+@Serializable
+enum class BackupTaskStatus {
+    @SerialName("success") SUCCESS,
+    @SerialName("failed") FAILED,
+    @SerialName("skipped") SKIPPED,
+}
+
+@Serializable
+data class BackupTask(
+    val name: String,
+    val status: BackupTaskStatus,
+    @SerialName("duration_secs") val durationSecs: Long? = null,
+    val message: String? = null,
+)
+
+@Serializable
+data class BackupReportPayload(
+    val status: BackupStatus,
+    val host: String,
+    @SerialName("started_at") val startedAt: Long? = null,
+    @SerialName("finished_at") val finishedAt: Long? = null,
+    @SerialName("duration_secs") val durationSecs: Long? = null,
+    val message: String? = null,
+    val tasks: List<BackupTask> = emptyList(),
+) {
+    fun effectiveDurationSecs(): Long? =
+        durationSecs ?: if (startedAt != null && finishedAt != null && finishedAt >= startedAt) {
+            finishedAt - startedAt
+        } else {
+            null
+        }
+}
+
 object EventJson {
     val codec: Json = Json {
         ignoreUnknownKeys = true
@@ -32,4 +73,12 @@ object EventJson {
 
     fun decodePlainTextPayload(envelope: RawEventEnvelope): PlainTextPayload =
         codec.decodeFromJsonElement(PlainTextPayload.serializer(), envelope.payload)
+
+    fun decodeBackupReportPayload(envelope: RawEventEnvelope): BackupReportPayload =
+        codec.decodeFromJsonElement(BackupReportPayload.serializer(), envelope.payload)
+
+    fun decodeBackupReportPayloadJson(rawJson: String): BackupReportPayload? =
+        runCatching {
+            codec.decodeFromString(BackupReportPayload.serializer(), rawJson)
+        }.getOrNull()
 }

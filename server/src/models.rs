@@ -8,6 +8,32 @@ use uuid::Uuid;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupStatus {
+    Success,
+    Partial,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupTaskStatus {
+    Success,
+    Failed,
+    Skipped,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BackupTask {
+    pub name: String,
+    pub status: BackupTaskStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_secs: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum EventPayload {
@@ -15,6 +41,20 @@ pub enum EventPayload {
         #[serde(default)]
         title: String,
         body: String,
+    },
+    BackupReport {
+        status: BackupStatus,
+        host: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        started_at: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        finished_at: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        duration_secs: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+        #[serde(default)]
+        tasks: Vec<BackupTask>,
     },
 }
 
@@ -39,14 +79,83 @@ pub struct IngestEventRequest {
 }
 
 impl IngestEventRequest {
-    pub fn into_envelope(self) -> AppResult<EventEnvelope> {
-        match &self.payload {
+    pub fn into_envelope(mut self) -> AppResult<EventEnvelope> {
+        match &mut self.payload {
             EventPayload::PlainText { body, .. } => {
                 if body.trim().is_empty() {
                     return Err(app_error!(
                         AppErrorType::Validation,
                         "plain_text payload.body must not be empty"
                     ));
+                }
+            }
+            EventPayload::BackupReport {
+                host,
+                started_at,
+                finished_at,
+                duration_secs,
+                message,
+                tasks,
+                ..
+            } => {
+                let trimmed_host = host.trim();
+                if trimmed_host.is_empty() {
+                    return Err(app_error!(
+                        AppErrorType::Validation,
+                        "backup_report payload.host must not be empty"
+                    ));
+                }
+                *host = trimmed_host.to_string();
+
+                if let Some(s) = *started_at
+                    && s < 0
+                {
+                    return Err(app_error!(
+                        AppErrorType::Validation,
+                        "backup_report payload.started_at must be non-negative"
+                    ));
+                }
+
+                if let Some(f) = *finished_at
+                    && f < 0
+                {
+                    return Err(app_error!(
+                        AppErrorType::Validation,
+                        "backup_report payload.finished_at must be non-negative"
+                    ));
+                }
+
+                if let (Some(s), Some(f)) = (*started_at, *finished_at) {
+                    if f < s {
+                        return Err(app_error!(
+                            AppErrorType::Validation,
+                            "backup_report payload.finished_at must be >= started_at"
+                        ));
+                    }
+                    if duration_secs.is_none() {
+                        *duration_secs = Some((f - s) as u64);
+                    }
+                }
+
+                *message = message
+                    .take()
+                    .map(|m| m.trim().to_string())
+                    .filter(|m| !m.is_empty());
+
+                for task in tasks.iter_mut() {
+                    let trimmed_name = task.name.trim();
+                    if trimmed_name.is_empty() {
+                        return Err(app_error!(
+                            AppErrorType::Validation,
+                            "backup_report task name must not be empty"
+                        ));
+                    }
+                    task.name = trimmed_name.to_string();
+                    task.message = task
+                        .message
+                        .take()
+                        .map(|m| m.trim().to_string())
+                        .filter(|m| !m.is_empty());
                 }
             }
         }

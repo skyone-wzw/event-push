@@ -36,6 +36,26 @@ class NotificationHelper(private val context: Context) {
         body: String,
         source: String?,
     ) {
+        showEventNotification(
+            eventType = PlainTextEventHandler.TYPE_KEY,
+            channelId = channelId,
+            eventId = eventId,
+            title = title,
+            body = body,
+            bigText = body,
+            source = source,
+        )
+    }
+
+    fun showEventNotification(
+        eventType: String,
+        channelId: String,
+        eventId: String,
+        title: String,
+        body: String,
+        bigText: String = body,
+        source: String? = null,
+    ) {
         if (ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
@@ -46,7 +66,7 @@ class NotificationHelper(private val context: Context) {
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_EVENT_TYPE, PlainTextEventHandler.TYPE_KEY)
+            putExtra(EXTRA_EVENT_TYPE, eventType)
             putExtra(EXTRA_EVENT_ID, eventId)
         }
 
@@ -61,7 +81,7 @@ class NotificationHelper(private val context: Context) {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)

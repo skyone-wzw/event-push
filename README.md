@@ -53,8 +53,42 @@ Nonce (12 bytes) || Ciphertext || Tag (16 bytes)
 - `id`：事件唯一 ID（上游可省略，由网关自动生成 UUID）
 - `timestamp`：Unix 毫秒时间戳（上游可省略，由网关补齐当前时间）
 - `source`：可选来源标签
-- `type`：事件类型，当前支持 `plain_text`
-- `payload`：事件数据，`plain_text` 包含可选 `title` 与必填 `body`
+- `type`：事件类型，当前支持 `plain_text`、`backup_report`
+- `payload`：事件数据，结构按 `type` 区分
+
+#### `plain_text`
+
+包含可选 `title` 与必填 `body`。
+
+#### `backup_report`
+
+结构化备份结果报告，用于客户端按状态与子任务展示：
+
+```json
+{
+  "type": "backup_report",
+  "source": "backup-cron",
+  "payload": {
+    "status": "success",
+    "host": "server-01",
+    "started_at": 1735264800,
+    "finished_at": 1735264820,
+    "duration_secs": 20,
+    "tasks": [
+      { "name": "database", "status": "success", "duration_secs": 3 },
+      { "name": "files", "status": "success", "duration_secs": 15 },
+      { "name": "config", "status": "success", "duration_secs": 2 }
+    ]
+  }
+}
+```
+
+- `status`（必填）：总体状态，`success` / `partial` / `failed`
+- `host`（必填）：主机名
+- `started_at` / `finished_at`（可选）：Unix 秒级时间戳；客户端按设备本地时区显示
+- `duration_secs`（可选）：总耗时（秒）；省略且同时提供起止时间时由服务端自动计算
+- `message`（可选）：总体补充或失败说明
+- `tasks`（可选）：子任务列表，每项包含 `name`（必填）、`status`（`success` / `failed` / `skipped`）、可选 `duration_secs`（秒）与可选 `message`
 
 ## Rust 事件网关（`server/`）
 
@@ -119,6 +153,8 @@ docker compose logs -f event-push-server
 
 ### 推送示例
 
+纯文本消息：
+
 ```bash
 curl -X POST http://127.0.0.1:8080/api/v1/events \
   -H "Authorization: Bearer <INGEST_TOKEN>" \
@@ -129,6 +165,29 @@ curl -X POST http://127.0.0.1:8080/api/v1/events \
     "payload": {
       "title": "磁盘告警",
       "body": "/data 分区使用率已达 92%"
+    }
+  }'
+```
+
+备份报告：
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/v1/events \
+  -H "Authorization: Bearer <INGEST_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "backup_report",
+    "source": "backup-cron",
+    "payload": {
+      "status": "failed",
+      "host": "server-01",
+      "started_at": 1735264800,
+      "finished_at": 1735264820,
+      "tasks": [
+        { "name": "database", "status": "success", "duration_secs": 3 },
+        { "name": "files", "status": "failed", "duration_secs": 15, "message": "exit=1" },
+        { "name": "config", "status": "skipped", "message": "disabled" }
+      ]
     }
   }'
 ```
@@ -160,6 +219,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 1. 首次启动输入网关地址（支持 HTTPS 及内网 HTTP）和 `CLIENT_TOKEN`，验证通过后继续。
 2. 填写设备名称，选择已安装的推送服务（如 **ntfy**），完成绑定。
-3. 主页按消息类型展示卡片；进入「纯文本消息」可查看历史记录，点击状态栏通知可直接跳转并高亮对应消息。
-4. 「纯文本消息」右上角可单独开关通知提醒或清空记录。
-5. 全局「设置」提供推送总开关（关闭后服务端停止向该设备投递）、消息保留时间（支持 1 / 3 / 7 / 14 / 30 / 90 天或永久保留，默认 7 天）以及解除绑定功能。
+3. 主页按消息类型展示卡片（「纯文本消息」「备份通知」）；点击进入对应记录页，点击状态栏通知可直接跳转并展开高亮对应消息。
+4. 「备份通知」页支持按状态筛选（全部 / 成功 / 异常），卡片展示主机名、耗时、任务状态分布与子任务明细，展开后显示本地时区起止时间并提供复制与删除操作。
+5. 各消息类型页面右上角可单独开关通知提醒或清空记录。
+6. 全局「设置」提供推送总开关（关闭后服务端停止向该设备投递）、消息保留时间（支持 1 / 3 / 7 / 14 / 30 / 90 天或永久保留，默认 7 天）以及解除绑定功能。

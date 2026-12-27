@@ -15,7 +15,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.skyone.eventpush.AppContainer
+import dev.skyone.eventpush.events.BackupReportEventHandler
 import dev.skyone.eventpush.events.PlainTextEventHandler
+import dev.skyone.eventpush.ui.backup.BackupHistoryScreen
 import dev.skyone.eventpush.ui.history.PlainTextHistoryScreen
 import dev.skyone.eventpush.ui.home.HomeScreen
 import dev.skyone.eventpush.ui.settings.SettingsScreen
@@ -33,11 +35,19 @@ private object Routes {
     const val SETTINGS = "settings"
     const val PLAIN_TEXT_HISTORY = "history/plain_text"
     const val PLAIN_TEXT_HISTORY_PATTERN = "$PLAIN_TEXT_HISTORY?highlightId={highlightId}"
+    const val BACKUP_HISTORY = "history/backup_report"
+    const val BACKUP_HISTORY_PATTERN = "$BACKUP_HISTORY?highlightId={highlightId}"
 
     fun plainTextHistory(highlightId: String? = null): String {
         if (highlightId.isNullOrBlank()) return PLAIN_TEXT_HISTORY
         val encoded = URLEncoder.encode(highlightId, Charsets.UTF_8.name())
         return "$PLAIN_TEXT_HISTORY?highlightId=$encoded"
+    }
+
+    fun backupHistory(highlightId: String? = null): String {
+        if (highlightId.isNullOrBlank()) return BACKUP_HISTORY
+        val encoded = URLEncoder.encode(highlightId, Charsets.UTF_8.name())
+        return "$BACKUP_HISTORY?highlightId=$encoded"
     }
 }
 
@@ -71,6 +81,12 @@ fun AppNavHost(
                     launchSingleTop = true
                 }
             }
+            BackupReportEventHandler.TYPE_KEY -> {
+                navController.navigate(Routes.backupHistory(target.messageId)) {
+                    popUpTo(Routes.HOME) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
         }
         onDeepLinkConsumed()
     }
@@ -98,6 +114,9 @@ fun AppNavHost(
                         PlainTextEventHandler.TYPE_KEY -> {
                             navController.navigate(Routes.plainTextHistory())
                         }
+                        BackupReportEventHandler.TYPE_KEY -> {
+                            navController.navigate(Routes.backupHistory())
+                        }
                     }
                 },
                 onOpenSettings = {
@@ -118,6 +137,24 @@ fun AppNavHost(
         ) { backStackEntry ->
             val highlightId = backStackEntry.arguments?.getString("highlightId")
             PlainTextHistoryScreen(
+                container = container,
+                highlightId = highlightId,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = Routes.BACKUP_HISTORY_PATTERN,
+            arguments = listOf(
+                navArgument("highlightId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
+            val highlightId = backStackEntry.arguments?.getString("highlightId")
+            BackupHistoryScreen(
                 container = container,
                 highlightId = highlightId,
                 onNavigateBack = { navController.popBackStack() },
