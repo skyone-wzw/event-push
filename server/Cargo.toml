@@ -1,0 +1,45 @@
+[package]
+name = "event-push-server"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "event_push_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "event-push-server"
+path = "src/main.rs"
+
+[dependencies]
+aes-gcm = "0.11.1"
+anyhow = "1.0.105"
+axum = "0.8.9"
+base64 = "0.23.1"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+dotenvy = "0.15.7"
+futures = "0.3.34"
+http = "1.6.0"
+rand = "0.10.5"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "migrate"] }
+strum = { version = "0.28.0", features = ["derive"] }
+subtle = "2.6.1"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "signal"] }
+tower-http = { version = "0.7.1", features = ["trace"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+uuid = { version = "1.30.0", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

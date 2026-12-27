@@ -1,0 +1,27 @@
+services:
+  event-push-server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    image: event-push-server:latest
+    container_name: event-push-server
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      LISTEN_ADDR: "0.0.0.0:8080"
+      DATABASE_URL: "sqlite:///data/event_push.db?mode=rwc"
+      CLIENT_TOKEN: "${CLIENT_TOKEN:?CLIENT_TOKEN is required}"
+      INGEST_TOKEN: "${INGEST_TOKEN:?INGEST_TOKEN is required}"
+      PUSH_TIMEOUT_SECS: "${PUSH_TIMEOUT_SECS:-10}"
+      PUSH_MAX_CONCURRENCY: "${PUSH_MAX_CONCURRENCY:-16}"
+      RUST_LOG: "${RUST_LOG:-info,event_push_server=info}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

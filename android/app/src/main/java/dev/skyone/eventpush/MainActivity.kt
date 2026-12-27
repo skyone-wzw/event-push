@@ -1,0 +1,49 @@
+package dev.skyone.eventpush
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableStateOf
+import dev.skyone.eventpush.push.NotificationHelper
+import dev.skyone.eventpush.ui.navigation.AppNavHost
+import dev.skyone.eventpush.ui.navigation.DeepLinkTarget
+import dev.skyone.eventpush.ui.theme.EventPushTheme
+
+class MainActivity : ComponentActivity() {
+    private val pendingDeepLink = mutableStateOf<DeepLinkTarget?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        pendingDeepLink.value = extractDeepLink(intent)
+
+        val container = (application as EventPushApp).container
+        setContent {
+            EventPushTheme {
+                AppNavHost(
+                    container = container,
+                    deepLink = pendingDeepLink.value,
+                    onDeepLinkConsumed = { pendingDeepLink.value = null },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractDeepLink(intent)?.let { target ->
+            pendingDeepLink.value = target
+        }
+    }
+
+    private fun extractDeepLink(intent: Intent?): DeepLinkTarget? {
+        val type = intent?.getStringExtra(NotificationHelper.EXTRA_EVENT_TYPE) ?: return null
+        val id = intent.getStringExtra(NotificationHelper.EXTRA_EVENT_ID)
+        intent.removeExtra(NotificationHelper.EXTRA_EVENT_TYPE)
+        intent.removeExtra(NotificationHelper.EXTRA_EVENT_ID)
+        return DeepLinkTarget(type = type, messageId = id)
+    }
+}

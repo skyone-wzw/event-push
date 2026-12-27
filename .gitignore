@@ -1,0 +1,17 @@
+.idea/
+
+# Rust server
+server/target/
+server/data/
+*.db
+*.db-shm
+*.db-wal
+.env
+
+# Android client
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+*.keystore
+*.jks

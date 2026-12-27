@@ -1,0 +1,206 @@
+use crate::app_error;
+use crate::crypto::decode_aes_key;
+use crate::error::{AppErrorResultExt, AppErrorType, AppResult};
+use chrono::Utc;
+use reqwest::Url;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+pub const PROTOCOL_VERSION: u32 = 1;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "type", content = "payload", rename_all = "snake_case")]
+pub enum EventPayload {
+    PlainText {
+        #[serde(default)]
+        title: String,
+        body: String,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EventEnvelope {
+    pub v: u32,
+    pub id: String,
+    pub timestamp: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(flatten)]
+    pub payload: EventPayload,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct IngestEventRequest {
+    pub id: Option<String>,
+    pub timestamp: Option<i64>,
+    pub source: Option<String>,
+    #[serde(flatten)]
+    pub payload: EventPayload,
+}
+
+impl IngestEventRequest {
+    pub fn into_envelope(self) -> AppResult<EventEnvelope> {
+        match &self.payload {
+            EventPayload::PlainText { body, .. } => {
+                if body.trim().is_empty() {
+                    return Err(app_error!(
+                        AppErrorType::Validation,
+                        "plain_text payload.body must not be empty"
+                    ));
+                }
+            }
+        }
+
+        let id = self
+            .id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| Uuid::new_v4().to_string());
+
+        let timestamp = self
+            .timestamp
+            .unwrap_or_else(|| Utc::now().timestamp_millis());
+
+        let source = self
+            .source
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        Ok(EventEnvelope {
+            v: PROTOCOL_VERSION,
+            id,
+            timestamp,
+            source,
+            payload: self.payload,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct HealthResponse {
+    pub status: &'static str,
+    pub version: &'static str,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct AuthVerifyResponse {
+    pub ok: bool,
+    pub protocol_version: u32,
+    pub server_version: &'static str,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct RegisterDeviceRequest {
+    pub name: String,
+    pub endpoint: String,
+    pub aes_key: String,
+    pub distributor: Option<String>,
+}
+
+impl RegisterDeviceRequest {
+    pub fn validate(&mut self) -> AppResult<()> {
+        self.name = self.name.trim().to_string();
+        if self.name.is_empty() {
+            return Err(app_error!(
+                AppErrorType::Validation,
+                "device name must not be empty"
+            ));
+        }
+        self.endpoint = validate_endpoint_url(&self.endpoint)?;
+        self.aes_key = self.aes_key.trim().to_string();
+        decode_aes_key(&self.aes_key)?;
+        self.distributor = self
+            .distributor
+            .as_ref()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RegisterDeviceResponse {
+    pub device_id: String,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdateDeviceRequest {
+    pub name: Option<String>,
+    pub endpoint: Option<String>,
+    pub aes_key: Option<String>,
+    pub distributor: Option<String>,
+    pub enabled: Option<bool>,
+}
+
+impl UpdateDeviceRequest {
+    pub fn validate(&mut self) -> AppResult<()> {
+        if let Some(name) = &mut self.name {
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                return Err(app_error!(
+                    AppErrorType::Validation,
+                    "device name must not be empty"
+                ));
+            }
+            *name = trimmed.to_string();
+        }
+        if let Some(endpoint) = &mut self.endpoint {
+            *endpoint = validate_endpoint_url(endpoint)?;
+        }
+        if let Some(aes_key) = &mut self.aes_key {
+            let trimmed = aes_key.trim();
+            decode_aes_key(trimmed)?;
+            *aes_key = trimmed.to_string();
+        }
+        if let Some(distributor) = &mut self.distributor {
+            *distributor = distributor.trim().to_string();
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DeviceInfoResponse {
+    pub device_id: String,
+    pub name: String,
+    pub endpoint: String,
+    pub distributor: Option<String>,
+    pub enabled: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub last_push_at: Option<i64>,
+    pub last_push_status: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DeviceDeliveryResult {
+    pub device_id: String,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_code: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct BroadcastResponse {
+    pub event_id: String,
+    pub total_devices: usize,
+    pub succeeded: usize,
+    pub failed: usize,
+    pub results: Vec<DeviceDeliveryResult>,
+}
+
+pub fn validate_endpoint_url(raw: &str) -> AppResult<String> {
+    let trimmed = raw.trim();
+    let parsed = Url::parse(trimmed)
+        .with_app_error(AppErrorType::Validation, "invalid endpoint URL")?;
+    match parsed.scheme() {
+        "http" | "https" => Ok(parsed.to_string()),
+        _ => Err(app_error!(
+            AppErrorType::Validation,
+            "endpoint URL must use http or https"
+        )),
+    }
+}
