@@ -1,8 +1,11 @@
 pragma Singleton
 import QtQuick
-import QtQuick.Controls.Material
 
 QtObject {
+    function errorColor(isDark) {
+        return isDark ? "#F2B8B5" : "#B3261E"
+    }
+
     function statusContainer(status, isDark) {
         if (status === "success") {
             return isDark ? "#133320" : "#E6F4EA"

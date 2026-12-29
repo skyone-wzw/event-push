@@ -1,11 +1,11 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 Item {
     id: root
     property bool tokenVisible: false
+    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     ScrollView {
         anchors.fill: parent
@@ -20,7 +20,6 @@ Item {
                 anchors.centerIn: parent
                 width: Math.min(root.width - 48, 460)
                 padding: 28
-                Material.roundedScale: Material.MediumScale
 
                 ColumnLayout {
                     width: parent.width
@@ -52,7 +51,7 @@ Item {
 
                             Label {
                                 text: setupController.step === 0 ? "连接服务器" : "绑定设备"
-                                font.pixelSize: 22
+                                font.pixelSize: 20
                                 font.weight: Font.Medium
                             }
                         }
@@ -62,7 +61,7 @@ Item {
                     ColumnLayout {
                         visible: setupController.step === 0
                         Layout.fillWidth: true
-                        spacing: 14
+                        spacing: 12
 
                         TextField {
                             id: urlField
@@ -71,7 +70,6 @@ Item {
                             text: setupController.serverUrl
                             enabled: !setupController.isLoading
                             selectByMouse: true
-                            Material.containerStyle: Material.Outlined
                             onTextEdited: setupController.serverUrl = text
                             onAccepted: tokenField.forceActiveFocus()
                         }
@@ -88,12 +86,11 @@ Item {
                                 enabled: !setupController.isLoading
                                 selectByMouse: true
                                 echoMode: root.tokenVisible ? TextInput.Normal : TextInput.Password
-                                Material.containerStyle: Material.Outlined
                                 onTextEdited: setupController.token = text
                                 onAccepted: setupController.verifyAndProceed()
                             }
 
-                            ToolButton {
+                            Button {
                                 text: root.tokenVisible ? "隐藏" : "显示"
                                 enabled: !setupController.isLoading
                                 onClicked: root.tokenVisible = !root.tokenVisible
@@ -104,43 +101,37 @@ Item {
                             visible: setupController.errorMessage.length > 0
                             Layout.fillWidth: true
                             text: setupController.errorMessage
-                            color: Material.color(Material.Red)
+                            color: Theme.errorColor(root.isDark)
                             wrapMode: Text.Wrap
                             font.pixelSize: 13
                         }
 
-                        Button {
+                        RowLayout {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 44
-                            highlighted: true
-                            enabled: !setupController.isLoading
-                            onClicked: setupController.verifyAndProceed()
+                            spacing: 8
 
-                            contentItem: RowLayout {
-                                spacing: 8
-                                BusyIndicator {
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
-                                    visible: setupController.isLoading
-                                    running: setupController.isLoading
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    text: setupController.isLoading ? "正在验证..." : "验证并继续"
-                                    color: parent.parent.enabled ? "white" : palette.mid
-                                    font.weight: Font.Medium
-                                }
+                            BusyIndicator {
+                                Layout.preferredWidth: 24
+                                Layout.preferredHeight: 24
+                                visible: setupController.isLoading
+                                running: setupController.isLoading
+                            }
+
+                            Button {
+                                Layout.fillWidth: true
+                                highlighted: true
+                                enabled: !setupController.isLoading
+                                text: setupController.isLoading ? "正在验证..." : "验证并继续"
+                                onClicked: setupController.verifyAndProceed()
                             }
                         }
                     }
 
-                    // Step 2: Device name & UnifiedPush distributor
+                    // Step 2: Device name & push service
                     ColumnLayout {
                         visible: setupController.step === 1
                         Layout.fillWidth: true
-                        spacing: 14
+                        spacing: 12
 
                         TextField {
                             Layout.fillWidth: true
@@ -148,7 +139,6 @@ Item {
                             text: setupController.deviceName
                             enabled: !setupController.isLoading
                             selectByMouse: true
-                            Material.containerStyle: Material.Outlined
                             onTextEdited: setupController.deviceName = text
                         }
 
@@ -158,11 +148,12 @@ Item {
                             Label {
                                 Layout.fillWidth: true
                                 text: "推送服务"
-                                font.pixelSize: 15
+                                font.pixelSize: 14
                                 font.weight: Font.Medium
                             }
 
-                            ToolButton {
+                            Button {
+                                flat: true
                                 text: "刷新"
                                 enabled: !setupController.isLoading
                                 onClicked: setupController.refreshDistributor()
@@ -171,8 +162,7 @@ Item {
 
                         Frame {
                             Layout.fillWidth: true
-                            padding: 14
-                            Material.roundedScale: Material.SmallScale
+                            padding: 12
 
                             ColumnLayout {
                                 width: parent.width
@@ -186,7 +176,9 @@ Item {
                                         width: 10
                                         height: 10
                                         radius: 5
-                                        color: setupController.distributorFound ? "#1E8E3E" : Material.color(Material.Red)
+                                        color: setupController.distributorFound
+                                            ? Theme.statusAccent("success", root.isDark)
+                                            : Theme.errorColor(root.isDark)
                                     }
 
                                     Label {
@@ -214,34 +206,28 @@ Item {
                             visible: setupController.errorMessage.length > 0
                             Layout.fillWidth: true
                             text: setupController.errorMessage
-                            color: Material.color(Material.Red)
+                            color: Theme.errorColor(root.isDark)
                             wrapMode: Text.Wrap
                             font.pixelSize: 13
                         }
 
-                        Button {
+                        RowLayout {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 44
-                            highlighted: true
-                            enabled: !setupController.isLoading && setupController.distributorFound
-                            onClicked: setupController.registerDevice()
+                            spacing: 8
 
-                            contentItem: RowLayout {
-                                spacing: 8
-                                BusyIndicator {
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
-                                    visible: setupController.isLoading
-                                    running: setupController.isLoading
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    text: setupController.isLoading ? "正在绑定..." : "完成绑定"
-                                    color: parent.parent.enabled ? "white" : palette.mid
-                                    font.weight: Font.Medium
-                                }
+                            BusyIndicator {
+                                Layout.preferredWidth: 24
+                                Layout.preferredHeight: 24
+                                visible: setupController.isLoading
+                                running: setupController.isLoading
+                            }
+
+                            Button {
+                                Layout.fillWidth: true
+                                highlighted: true
+                                enabled: !setupController.isLoading && setupController.distributorFound
+                                text: setupController.isLoading ? "正在绑定..." : "完成绑定"
+                                onClicked: setupController.registerDevice()
                             }
                         }
                     }

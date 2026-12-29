@@ -14,7 +14,6 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
-#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
 
@@ -64,8 +63,6 @@ int main(int argc, char *argv[])
     parser.process(app);
 
     const bool startedInBackground = parser.isSet(backgroundOption);
-
-    QQuickStyle::setStyle(QStringLiteral("Material"));
 
     // Claim dev.skyone.eventpush on Session D-Bus. Duplicate launches notify the
     // running primary instance via activateRequested() and exit immediately.

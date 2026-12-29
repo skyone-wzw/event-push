@@ -1,11 +1,11 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 ColumnLayout {
     id: root
     spacing: 0
+    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     onVisibleChanged: {
         if (visible) {
@@ -15,7 +15,6 @@ ColumnLayout {
 
     ToolBar {
         Layout.fillWidth: true
-        Material.elevation: 0
 
         RowLayout {
             anchors.fill: parent
@@ -25,17 +24,10 @@ ColumnLayout {
             Label {
                 Layout.fillWidth: true
                 text: "设置"
-                font.pixelSize: 18
+                font.pixelSize: 16
                 font.weight: Font.Medium
             }
         }
-    }
-
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 1
-        color: palette.mid
-        opacity: 0.2
     }
 
     ScrollView {
@@ -60,67 +52,89 @@ ColumnLayout {
                 Frame {
                     Layout.fillWidth: true
                     padding: 0
-                    Material.roundedScale: Material.MediumScale
 
                     ColumnLayout {
                         width: parent.width
                         spacing: 0
 
-                        RowLayout {
+                        Item {
                             Layout.fillWidth: true
-                            Layout.margins: 16
-                            spacing: 12
+                            implicitHeight: Math.max(64, masterPushRow.implicitHeight + 24)
 
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
+                            RowLayout {
+                                id: masterPushRow
+                                anchors.fill: parent
+                                anchors.leftMargin: 16
+                                anchors.rightMargin: 16
+                                anchors.topMargin: 12
+                                anchors.bottomMargin: 12
+                                spacing: 12
 
-                                Label {
-                                    text: "接收推送"
-                                    font.pixelSize: 15
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: "接收推送"
+                                        font.pixelSize: 15
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: "关闭后不再收到新推送"
+                                        font.pixelSize: 12
+                                        opacity: 0.68
+                                    }
                                 }
-                                Label {
-                                    text: "关闭后不再收到新推送"
-                                    font.pixelSize: 12
-                                    opacity: 0.68
+
+                                BusyIndicator {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredWidth: 20
+                                    Layout.preferredHeight: 20
+                                    visible: settingsController.isUpdatingSwitch
+                                    running: settingsController.isUpdatingSwitch
                                 }
-                            }
 
-                            BusyIndicator {
-                                Layout.preferredWidth: 20
-                                Layout.preferredHeight: 20
-                                visible: settingsController.isUpdatingSwitch
-                                running: settingsController.isUpdatingSwitch
-                            }
-
-                            Switch {
-                                checked: settingsController.masterPushEnabled
-                                enabled: !settingsController.isUpdatingSwitch
-                                onToggled: settingsController.toggleMasterPush(checked)
+                                Switch {
+                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                    checked: settingsController.masterPushEnabled
+                                    enabled: !settingsController.isUpdatingSwitch
+                                    onToggled: settingsController.toggleMasterPush(checked)
+                                }
                             }
                         }
 
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 1
-                            Layout.leftMargin: 16
-                            Layout.rightMargin: 16
                             color: palette.mid
-                            opacity: 0.25
+                            opacity: 0.3
                         }
 
                         ItemDelegate {
                             Layout.fillWidth: true
-                            padding: 16
+                            Layout.minimumHeight: 64
+                            topInset: 0
+                            bottomInset: 0
+                            leftInset: 8
+                            rightInset: 8
+                            leftPadding: 16
+                            rightPadding: 16
+                            topPadding: 12
+                            bottomPadding: 12
                             onClicked: retentionDialog.open()
 
                             contentItem: RowLayout {
+                                spacing: 12
+
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignVCenter
                                     text: "消息保留时间"
                                     font.pixelSize: 15
                                 }
                                 Label {
+                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                                     text: settingsController.retentionLabel
                                     font.pixelSize: 14
                                     opacity: 0.72
@@ -131,36 +145,46 @@ ColumnLayout {
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 1
-                            Layout.leftMargin: 16
-                            Layout.rightMargin: 16
                             color: palette.mid
-                            opacity: 0.25
+                            opacity: 0.3
                         }
 
-                        RowLayout {
+                        Item {
                             Layout.fillWidth: true
-                            Layout.margins: 16
-                            spacing: 12
+                            implicitHeight: Math.max(64, traySwitchRow.implicitHeight + 24)
 
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
+                            RowLayout {
+                                id: traySwitchRow
+                                anchors.fill: parent
+                                anchors.leftMargin: 16
+                                anchors.rightMargin: 16
+                                anchors.topMargin: 12
+                                anchors.bottomMargin: 12
+                                spacing: 12
 
-                                Label {
-                                    text: "关闭窗口时最小化到托盘"
-                                    font.pixelSize: 15
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: "关闭窗口时最小化到托盘"
+                                        font.pixelSize: 15
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: "关闭后关闭窗口即退出，仍可正常接收推送"
+                                        font.pixelSize: 12
+                                        opacity: 0.68
+                                        wrapMode: Text.Wrap
+                                    }
                                 }
-                                Label {
-                                    text: "关闭后关闭窗口即退出，仍可正常接收推送"
-                                    font.pixelSize: 12
-                                    opacity: 0.68
-                                    wrapMode: Text.Wrap
-                                }
-                            }
 
-                            Switch {
-                                checked: settingsController.minimizeToTray
-                                onToggled: settingsController.setMinimizeToTray(checked)
+                                Switch {
+                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                    checked: settingsController.minimizeToTray
+                                    onToggled: settingsController.setMinimizeToTray(checked)
+                                }
                             }
                         }
                     }
@@ -170,7 +194,6 @@ ColumnLayout {
                 Frame {
                     Layout.fillWidth: true
                     padding: 16
-                    Material.roundedScale: Material.MediumScale
 
                     ColumnLayout {
                         width: parent.width
@@ -180,7 +203,7 @@ ColumnLayout {
                             text: "当前设备"
                             font.pixelSize: 13
                             font.weight: Font.Medium
-                            color: Material.accent
+                            color: palette.highlight
                         }
 
                         ColumnLayout {
@@ -227,11 +250,15 @@ ColumnLayout {
                 // Unbind button
                 Button {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 46
                     enabled: !settingsController.isUnbinding
-                    text: settingsController.isUnbinding ? "正在解除绑定..." : "解除绑定"
-                    Material.foreground: Material.color(Material.Red)
                     onClicked: unbindConfirmDialog.open()
+
+                    contentItem: Label {
+                        text: settingsController.isUnbinding ? "正在解除绑定..." : "解除绑定"
+                        color: Theme.errorColor(root.isDark)
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
             }
         }
@@ -285,12 +312,16 @@ ColumnLayout {
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
             Button {
-                text: "解除绑定"
                 flat: true
-                Material.foreground: Material.color(Material.Red)
                 onClicked: {
                     unbindConfirmDialog.close()
                     settingsController.unbind()
+                }
+                contentItem: Label {
+                    text: "解除绑定"
+                    color: Theme.errorColor(root.isDark)
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
         }

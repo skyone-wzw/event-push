@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "components"
 
@@ -9,8 +8,7 @@ ColumnLayout {
     spacing: 0
 
     property var expandedIds: ({})
-    readonly property bool isDark: Material.theme === Material.Dark
-        || (Material.theme === Material.System && palette.window.hslLightness < 0.5)
+    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     function toggleExpanded(msgId) {
         var next = Object.assign({}, expandedIds)
@@ -50,7 +48,6 @@ ColumnLayout {
 
     ToolBar {
         Layout.fillWidth: true
-        Material.elevation: 0
 
         RowLayout {
             anchors.fill: parent
@@ -61,7 +58,7 @@ ColumnLayout {
             Label {
                 Layout.fillWidth: true
                 text: "纯文本消息"
-                font.pixelSize: 18
+                font.pixelSize: 16
                 font.weight: Font.Medium
             }
 
@@ -76,13 +73,6 @@ ColumnLayout {
                 onClicked: typeSettingsDialog.open()
             }
         }
-    }
-
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 1
-        color: palette.mid
-        opacity: 0.2
     }
 
     Item {
@@ -130,14 +120,14 @@ ColumnLayout {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(parent.width - 32, 820)
                     implicitHeight: cardColumn.implicitHeight + 28
-                    radius: 12
+                    radius: 8
                     color: rowWrapper.isHighlighted
-                        ? Qt.alpha(Material.accent, root.isDark ? 0.18 : 0.10)
-                        : (root.isDark ? "#232326" : "#FFFFFF")
+                        ? Qt.alpha(palette.highlight, root.isDark ? 0.22 : 0.12)
+                        : palette.base
                     border.width: rowWrapper.isHighlighted ? 1.5 : 1
                     border.color: rowWrapper.isHighlighted
-                        ? Material.accent
-                        : Qt.alpha(palette.mid, 0.35)
+                        ? palette.highlight
+                        : Qt.alpha(palette.mid, 0.45)
 
                     MouseArea {
                         anchors.fill: parent
@@ -170,7 +160,7 @@ ColumnLayout {
                                 width: 8
                                 height: 8
                                 radius: 4
-                                color: Material.accent
+                                color: palette.highlight
                             }
 
                             Label {
@@ -205,7 +195,7 @@ ColumnLayout {
                                 visible: rowWrapper.source.length > 0
                                 implicitWidth: sourceLabel.implicitWidth + 14
                                 implicitHeight: sourceLabel.implicitHeight + 6
-                                radius: 6
+                                radius: 4
                                 color: Qt.alpha(palette.text, 0.08)
 
                                 Label {

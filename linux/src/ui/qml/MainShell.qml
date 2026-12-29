@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 RowLayout {
@@ -16,7 +15,7 @@ RowLayout {
         Layout.preferredWidth: 1
         Layout.fillHeight: true
         color: palette.mid
-        opacity: 0.25
+        opacity: 0.35
     }
 
     Item {

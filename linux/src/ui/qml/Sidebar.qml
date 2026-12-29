@@ -1,15 +1,12 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 Pane {
     id: root
     padding: 0
-    Material.elevation: 1
 
-    readonly property bool isDark: Material.theme === Material.Dark
-        || (Material.theme === Material.System && palette.window.hslLightness < 0.5)
+    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     ColumnLayout {
         anchors.fill: parent
@@ -24,16 +21,16 @@ Pane {
 
             Image {
                 source: "qrc:/icons/dev.skyone.eventpush.svg"
-                sourceSize.width: 26
-                sourceSize.height: 26
-                Layout.preferredWidth: 26
-                Layout.preferredHeight: 26
+                sourceSize.width: 24
+                sourceSize.height: 24
+                Layout.preferredWidth: 24
+                Layout.preferredHeight: 24
             }
 
             Label {
                 Layout.fillWidth: true
                 text: "EventPush"
-                font.pixelSize: 18
+                font.pixelSize: 16
                 font.weight: Font.Medium
             }
         }
@@ -45,21 +42,21 @@ Pane {
             Layout.leftMargin: 12
             Layout.rightMargin: 12
             Layout.bottomMargin: 10
-            implicitHeight: pausedRow.implicitHeight + 16
-            radius: 8
-            color: root.isDark ? "#332B1E" : "#FFF3CD"
+            implicitHeight: pausedRow.implicitHeight + 12
+            radius: 6
+            color: Theme.statusContainer("partial", root.isDark)
 
             RowLayout {
                 id: pausedRow
                 anchors.fill: parent
-                anchors.margins: 10
+                anchors.margins: 8
                 spacing: 6
 
                 Label {
                     Layout.fillWidth: true
                     text: "已暂停接收新推送"
                     font.pixelSize: 12
-                    color: root.isDark ? "#FDE68A" : "#664D03"
+                    color: Theme.statusOnContainer("partial", root.isDark)
                     wrapMode: Text.Wrap
                 }
 
@@ -94,15 +91,16 @@ Pane {
                 required property bool notifyEnabled
 
                 width: categoryList.width
+                topInset: 0
+                bottomInset: 0
+                leftInset: 6
+                rightInset: 6
+                leftPadding: 12
+                rightPadding: 12
+                topPadding: 10
+                bottomPadding: 10
                 highlighted: appController.activePage === typeKey
                 onClicked: appController.navigateTo(typeKey)
-
-                background: Rectangle {
-                    radius: 10
-                    color: navItem.highlighted
-                        ? Qt.alpha(navItem.Material.accent, root.isDark ? 0.25 : 0.14)
-                        : (navItem.hovered ? Qt.alpha(navItem.palette.text, 0.06) : "transparent")
-                }
 
                 contentItem: ColumnLayout {
                     spacing: 4
@@ -114,6 +112,7 @@ Pane {
                         Label {
                             Layout.fillWidth: true
                             text: navItem.displayName
+                            color: navItem.highlighted ? palette.highlightedText : palette.text
                             font.pixelSize: 14
                             font.weight: navItem.highlighted ? Font.DemiBold : Font.Medium
                             elide: Text.ElideRight
@@ -122,8 +121,9 @@ Pane {
                         Label {
                             visible: !navItem.notifyEnabled
                             text: "静音"
+                            color: navItem.highlighted ? palette.highlightedText : palette.text
                             font.pixelSize: 11
-                            opacity: 0.6
+                            opacity: 0.7
                         }
 
                         Rectangle {
@@ -131,13 +131,13 @@ Pane {
                             implicitWidth: Math.max(20, unreadText.implicitWidth + 10)
                             implicitHeight: 18
                             radius: 9
-                            color: navItem.Material.accent
+                            color: navItem.highlighted ? palette.highlightedText : palette.highlight
 
                             Label {
                                 id: unreadText
                                 anchors.centerIn: parent
                                 text: navItem.unreadCount > 99 ? "99+" : String(navItem.unreadCount)
-                                color: "white"
+                                color: navItem.highlighted ? palette.highlight : palette.highlightedText
                                 font.pixelSize: 11
                                 font.weight: Font.Medium
                             }
@@ -147,8 +147,9 @@ Pane {
                     Label {
                         Layout.fillWidth: true
                         text: navItem.latestPreview.length > 0 ? navItem.latestPreview : "暂无消息"
+                        color: navItem.highlighted ? palette.highlightedText : palette.text
                         font.pixelSize: 12
-                        opacity: 0.7
+                        opacity: 0.75
                         elide: Text.ElideRight
                         maximumLineCount: 1
                     }
@@ -159,15 +160,17 @@ Pane {
                         Label {
                             Layout.fillWidth: true
                             text: navItem.totalCount + " 条"
+                            color: navItem.highlighted ? palette.highlightedText : palette.text
                             font.pixelSize: 11
-                            opacity: 0.55
+                            opacity: 0.65
                         }
 
                         Label {
                             visible: navItem.latestTimeText.length > 0
                             text: navItem.latestTimeText
+                            color: navItem.highlighted ? palette.highlightedText : palette.text
                             font.pixelSize: 11
-                            opacity: 0.55
+                            opacity: 0.65
                         }
                     }
                 }
@@ -178,24 +181,34 @@ Pane {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 1
-            Layout.leftMargin: 12
-            Layout.rightMargin: 12
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
             color: palette.mid
-            opacity: 0.25
+            opacity: 0.3
         }
 
         ItemDelegate {
+            id: settingsNavItem
             Layout.fillWidth: true
             Layout.margins: 8
+            topInset: 0
+            bottomInset: 0
+            leftInset: 6
+            rightInset: 6
+            leftPadding: 12
+            rightPadding: 12
+            topPadding: 10
+            bottomPadding: 10
             highlighted: appController.activePage === "settings"
-            text: "设置"
             onClicked: appController.navigateTo("settings")
 
-            background: Rectangle {
-                radius: 10
-                color: parent.highlighted
-                    ? Qt.alpha(parent.Material.accent, root.isDark ? 0.25 : 0.14)
-                    : (parent.hovered ? Qt.alpha(parent.palette.text, 0.06) : "transparent")
+            contentItem: Label {
+                text: "设置"
+                color: settingsNavItem.highlighted ? palette.highlightedText : palette.text
+                font.pixelSize: 14
+                font.weight: settingsNavItem.highlighted ? Font.DemiBold : Font.Medium
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
             }
         }
     }

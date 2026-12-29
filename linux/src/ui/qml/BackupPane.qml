@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "components"
 
@@ -9,8 +8,7 @@ ColumnLayout {
     spacing: 0
 
     property var expandedIds: ({})
-    readonly property bool isDark: Material.theme === Material.Dark
-        || (Material.theme === Material.System && palette.window.hslLightness < 0.5)
+    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     function toggleExpanded(msgId) {
         var next = Object.assign({}, expandedIds)
@@ -73,7 +71,6 @@ ColumnLayout {
 
     ToolBar {
         Layout.fillWidth: true
-        Material.elevation: 0
 
         RowLayout {
             anchors.fill: parent
@@ -84,7 +81,7 @@ ColumnLayout {
             Label {
                 Layout.fillWidth: true
                 text: "备份通知"
-                font.pixelSize: 18
+                font.pixelSize: 16
                 font.weight: Font.Medium
             }
 
@@ -99,13 +96,6 @@ ColumnLayout {
                 onClicked: typeSettingsDialog.open()
             }
         }
-    }
-
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 1
-        color: palette.mid
-        opacity: 0.2
     }
 
     // Filter row
@@ -123,17 +113,15 @@ ColumnLayout {
 
             Button {
                 text: "全部"
-                flat: appController.backupReportModel.filter !== 0
-                highlighted: appController.backupReportModel.filter === 0
-                Material.roundedScale: Material.FullScale
+                checkable: true
+                checked: appController.backupReportModel.filter === 0
                 onClicked: appController.backupReportModel.filter = 0
             }
 
             Button {
                 text: "成功"
-                flat: appController.backupReportModel.filter !== 1
-                highlighted: appController.backupReportModel.filter === 1
-                Material.roundedScale: Material.FullScale
+                checkable: true
+                checked: appController.backupReportModel.filter === 1
                 onClicked: appController.backupReportModel.filter = 1
             }
 
@@ -141,9 +129,8 @@ ColumnLayout {
                 text: appController.backupReportModel.issueCount > 0
                     ? "异常 (" + appController.backupReportModel.issueCount + ")"
                     : "异常"
-                flat: appController.backupReportModel.filter !== 2
-                highlighted: appController.backupReportModel.filter === 2
-                Material.roundedScale: Material.FullScale
+                checkable: true
+                checked: appController.backupReportModel.filter === 2
                 onClicked: appController.backupReportModel.filter = 2
             }
 
@@ -211,14 +198,14 @@ ColumnLayout {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(parent.width - 32, 820)
                     implicitHeight: cardColumn.implicitHeight + 32
-                    radius: 12
+                    radius: 8
                     color: itemWrapper.isHighlighted
-                        ? Qt.alpha(Material.accent, root.isDark ? 0.16 : 0.08)
-                        : (root.isDark ? "#232326" : "#FFFFFF")
+                        ? Qt.alpha(palette.highlight, root.isDark ? 0.20 : 0.10)
+                        : palette.base
                     border.width: itemWrapper.isHighlighted ? 1.5 : 1
                     border.color: itemWrapper.isHighlighted
-                        ? Material.accent
-                        : Qt.alpha(palette.mid, 0.35)
+                        ? palette.highlight
+                        : Qt.alpha(palette.mid, 0.45)
 
                     MouseArea {
                         anchors.fill: parent
@@ -297,13 +284,13 @@ ColumnLayout {
                                     width: 8
                                     height: 8
                                     radius: 4
-                                    color: Material.accent
+                                    color: palette.highlight
                                 }
 
                                 Rectangle {
-                                    implicitWidth: badgeText.implicitWidth + 20
-                                    implicitHeight: badgeText.implicitHeight + 8
-                                    radius: 12
+                                    implicitWidth: badgeText.implicitWidth + 18
+                                    implicitHeight: badgeText.implicitHeight + 6
+                                    radius: 10
                                     color: Theme.statusContainer(itemWrapper.status, root.isDark)
 
                                     Label {
@@ -396,7 +383,7 @@ ColumnLayout {
                                 text: itemWrapper.topMessage
                                 font.pixelSize: 13
                                 color: itemWrapper.status === "failed"
-                                    ? Material.color(Material.Red)
+                                    ? Theme.errorColor(root.isDark)
                                     : palette.text
                                 opacity: itemWrapper.status === "failed" ? 1.0 : 0.75
                                 wrapMode: Text.Wrap
@@ -409,7 +396,7 @@ ColumnLayout {
                                 visible: itemWrapper.taskCount > 0
                                 Layout.fillWidth: true
                                 implicitHeight: taskColumn.implicitHeight + 24
-                                radius: 10
+                                radius: 6
                                 color: Qt.alpha(palette.text, root.isDark ? 0.06 : 0.04)
 
                                 ColumnLayout {
@@ -435,7 +422,7 @@ ColumnLayout {
                                         visible: itemWrapper.taskPreview.hiddenCount > 0
                                         text: "还有 " + itemWrapper.taskPreview.hiddenCount + " 项"
                                         font.pixelSize: 12
-                                        color: Material.accent
+                                        color: palette.highlight
                                     }
                                 }
                             }
@@ -450,7 +437,7 @@ ColumnLayout {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 1
                                     color: palette.mid
-                                    opacity: 0.25
+                                    opacity: 0.3
                                 }
 
                                 Label {
@@ -470,7 +457,7 @@ ColumnLayout {
                                         visible: itemWrapper.source.length > 0
                                         implicitWidth: srcLabel.implicitWidth + 14
                                         implicitHeight: srcLabel.implicitHeight + 6
-                                        radius: 6
+                                        radius: 4
                                         color: Qt.alpha(palette.text, 0.08)
 
                                         Label {

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 
 ApplicationWindow {
     id: root
@@ -11,9 +10,7 @@ ApplicationWindow {
     visible: false
     title: "EventPush"
 
-    Material.theme: Material.System
-    readonly property bool isDark: Material.theme === Material.Dark
-        || (Material.theme === Material.System && palette.window.hslLightness < 0.5)
+    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     onClosing: function(close) {
         if (appController.handleWindowCloseRequested()) {
@@ -37,7 +34,7 @@ ApplicationWindow {
         MainShell {}
     }
 
-    // Bottom toast banner (desktop equivalent of Material Snackbar)
+    // Bottom toast banner
     Rectangle {
         id: toastBanner
         anchors.horizontalCenter: parent.horizontalCenter
@@ -45,8 +42,10 @@ ApplicationWindow {
         anchors.bottomMargin: 24
         width: Math.min(toastLabel.implicitWidth + 32, parent.width - 48)
         height: 40
-        radius: 8
-        color: root.isDark ? "#E6E1E5" : "#313033"
+        radius: 6
+        color: palette.toolTipBase
+        border.width: 1
+        border.color: Qt.alpha(palette.mid, 0.5)
         opacity: 0
         visible: opacity > 0
         z: 100
@@ -58,7 +57,7 @@ ApplicationWindow {
         Label {
             id: toastLabel
             anchors.centerIn: parent
-            color: root.isDark ? "#313033" : "#F4EFF4"
+            color: palette.toolTipText
             elide: Text.ElideRight
             width: Math.min(implicitWidth, root.width - 80)
             horizontalAlignment: Text.AlignHCenter

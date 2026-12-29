@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import ".."
 
@@ -44,7 +43,7 @@ RowLayout {
             Layout.fillWidth: true
             text: root.messageText
             font.pixelSize: 12
-            color: root.status === "failed" ? Material.color(Material.Red) : palette.text
+            color: root.status === "failed" ? Theme.errorColor(root.isDark) : palette.text
             opacity: root.status === "failed" ? 1.0 : 0.72
             wrapMode: root.expanded ? Text.Wrap : Text.NoWrap
             elide: Text.ElideRight

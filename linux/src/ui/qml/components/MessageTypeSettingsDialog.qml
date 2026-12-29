@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 Dialog {
@@ -8,6 +7,7 @@ Dialog {
     property string typeKey: ""
     property string typeDisplayName: ""
     property int messageCount: 0
+    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     title: typeDisplayName + "设置"
     modal: true
@@ -28,10 +28,12 @@ Dialog {
                 spacing: 2
 
                 Label {
+                    Layout.fillWidth: true
                     text: "显示通知"
                     font.pixelSize: 15
                 }
                 Label {
+                    Layout.fillWidth: true
                     text: "关闭后仍保留消息记录"
                     font.pixelSize: 12
                     opacity: 0.68
@@ -39,6 +41,7 @@ Dialog {
             }
 
             Switch {
+                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                 checked: appController.activeTypeNotifyEnabled
                 onToggled: appController.setTypeNotifyEnabled(root.typeKey, checked)
             }
@@ -48,18 +51,22 @@ Dialog {
             Layout.fillWidth: true
             Layout.preferredHeight: 1
             color: palette.mid
-            opacity: 0.25
+            opacity: 0.3
         }
 
         Button {
             Layout.fillWidth: true
             flat: true
             enabled: root.messageCount > 0
-            text: "清空消息记录"
-            Material.foreground: enabled ? Material.color(Material.Red) : undefined
             onClicked: {
                 root.close()
                 clearConfirmDialog.open()
+            }
+            contentItem: Label {
+                text: "清空消息记录"
+                color: parent.enabled ? Theme.errorColor(root.isDark) : palette.mid
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
             }
         }
     }
@@ -70,7 +77,6 @@ Dialog {
         modal: true
         anchors.centerIn: Overlay.overlay
         width: Math.min(380, parent ? parent.width - 48 : 380)
-        standardButtons: Dialog.Cancel
 
         Label {
             width: parent.width
@@ -85,12 +91,16 @@ Dialog {
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
             Button {
-                text: "清空"
                 flat: true
-                Material.foreground: Material.color(Material.Red)
                 onClicked: {
                     appController.clearAllByType(root.typeKey)
                     clearConfirmDialog.close()
+                }
+                contentItem: Label {
+                    text: "清空"
+                    color: Theme.errorColor(root.isDark)
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
         }
