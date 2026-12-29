@@ -19,7 +19,9 @@ Pane {
         Accessible.name: text
         topInset: 0
         bottomInset: 0
-        padding: Theme.margin
+        horizontalPadding: Theme.margin
+        topPadding: Theme.spacing
+        bottomPadding: topPadding
         onClicked: appController.navigateTo(page)
 
         contentItem: RowLayout {
