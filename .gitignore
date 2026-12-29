@@ -16,3 +16,6 @@ android/*/release/
 android/local.properties
 *.keystore
 *.jks
+
+# Linux client
+linux/build/

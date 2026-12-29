@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=dev.skyone.eventpush
+Exec=@EVENTPUSH_EXEC_PATH@ --background

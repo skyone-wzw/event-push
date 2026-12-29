@@ -223,3 +223,39 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 4. 「备份通知」页支持按状态筛选（全部 / 成功 / 异常），卡片展示主机名、耗时、任务状态分布与子任务明细，展开后显示本地时区起止时间并提供复制与删除操作。
 5. 各消息类型页面右上角可单独开关通知提醒或清空记录。
 6. 全局「设置」提供推送总开关（关闭后服务端停止向该设备投递）、消息保留时间（支持 1 / 3 / 7 / 14 / 30 / 90 天或永久保留，默认 7 天）以及解除绑定功能。
+
+## Linux 客户端（`linux/`）
+
+### 环境要求
+
+- CMake 3.24+、Ninja、C++20 编译器
+- Qt 6（`Core` / `Gui` / `Widgets` / `Quick` / `QuickControls2` / `Qml` / `Sql` / `Network` / `DBus` / `Test`）
+- `KUnifiedPush`、`KF6Notifications`、`KF6StatusNotifierItem`、`KF6DBusAddons`、`OpenSSL`
+- 已安装并运行的 UnifiedPush 分发器（如 `kunifiedpush-distributor`）
+
+### 构建与测试
+
+```bash
+cmake -S linux -B linux/build -G Ninja -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+cmake --build linux/build
+ctest --test-dir linux/build --output-on-failure
+```
+
+### 安装
+
+```bash
+cmake --install linux/build
+```
+
+安装完成后可通过以下命令确认 D-Bus 激活服务已注册：
+
+```bash
+busctl --user --activatable | grep dev.skyone.eventpush
+```
+
+### 使用说明
+
+1. 首次启动输入网关地址（支持 HTTPS 及内网 HTTP）和 `CLIENT_TOKEN`，验证通过后填写设备名称并绑定本机推送服务。
+2. 左侧导航栏展示消息分类（「纯文本消息」「备份通知」）、未读计数与静音状态，右侧展示对应消息记录；点击系统通知可直接唤起主窗口并展开高亮对应消息。
+3. 「备份通知」页支持按状态筛选（全部 / 成功 / 异常），各消息类型页面支持单独开关通知提醒、全部标为已读或清空记录。
+4. 全局「设置」提供推送总开关、消息保留时间（1 / 3 / 7 / 14 / 30 / 90 天或永久保留，默认 7 天）、「关闭窗口时最小化到托盘」开关以及解除绑定功能。

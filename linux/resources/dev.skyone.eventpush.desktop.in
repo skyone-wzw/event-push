@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=EventPush
+Comment=End-to-end encrypted UnifiedPush notification client
+Exec=@EVENTPUSH_EXEC_PATH@
+Icon=dev.skyone.eventpush
+Terminal=false
+Categories=Network;Utility;Qt;
+DBusActivatable=true
+StartupWMClass=eventpush
