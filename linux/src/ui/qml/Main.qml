@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import org.kde.kirigami as Kirigami
 
 ApplicationWindow {
     id: root
@@ -9,8 +10,6 @@ ApplicationWindow {
     minimumHeight: 520
     visible: false
     title: "EventPush"
-
-    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     onClosing: function(close) {
         if (appController.handleWindowCloseRequested()) {
@@ -39,10 +38,10 @@ ApplicationWindow {
         id: toastBanner
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 24
-        width: Math.min(toastLabel.implicitWidth + 32, parent.width - 48)
-        height: 40
-        radius: 6
+        anchors.bottomMargin: 2 * Theme.margin
+        width: Math.min(toastLabel.implicitWidth + 2 * Theme.margin, parent.width - 4 * Theme.margin)
+        height: toastLabel.implicitHeight + 2 * Theme.spacing
+        radius: Kirigami.Units.cornerRadius
         color: palette.toolTipBase
         border.width: 1
         border.color: Qt.alpha(palette.mid, 0.5)
@@ -59,7 +58,7 @@ ApplicationWindow {
             anchors.centerIn: parent
             color: palette.toolTipText
             elide: Text.ElideRight
-            width: Math.min(implicitWidth, root.width - 80)
+            width: parent.width - 2 * Theme.margin
             horizontalAlignment: Text.AlignHCenter
         }
 

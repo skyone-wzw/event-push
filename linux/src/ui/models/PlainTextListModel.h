@@ -22,6 +22,7 @@ class PlainTextListModel : public QAbstractListModel
 {
     Q_OBJECT
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+    Q_PROPERTY(bool hasUnread READ hasUnread NOTIFY countChanged)
 public:
     enum Roles {
         IdRole = Qt::UserRole + 1,
@@ -39,6 +40,7 @@ public:
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     QHash<int, QByteArray> roleNames() const override;
 
+    bool hasUnread() const;
     Q_INVOKABLE int indexOfId(const QString &id) const;
     void reload();
 

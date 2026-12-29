@@ -1,41 +1,41 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import ".."
 
 Dialog {
     id: root
     property string typeKey: ""
     property string typeDisplayName: ""
     property int messageCount: 0
-    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     title: typeDisplayName + "设置"
     modal: true
     anchors.centerIn: Overlay.overlay
-    width: Math.min(400, parent ? parent.width - 48 : 400)
+    width: Overlay.overlay ? Math.min(400, Overlay.overlay.width - 2 * Theme.margin) : 400
     standardButtons: Dialog.Close
 
     ColumnLayout {
         width: parent.width
-        spacing: 14
+        spacing: Theme.margin
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 12
+            spacing: Theme.margin
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 2
+                spacing: Theme.smallSpacing
 
                 Label {
                     Layout.fillWidth: true
                     text: "显示通知"
-                    font.pixelSize: 15
                 }
                 Label {
                     Layout.fillWidth: true
                     text: "关闭后仍保留消息记录"
-                    font.pixelSize: 12
+                    font: Kirigami.Theme.smallFont
                     opacity: 0.68
                 }
             }
@@ -47,12 +47,7 @@ Dialog {
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: palette.mid
-            opacity: 0.3
-        }
+        Kirigami.Separator { Layout.fillWidth: true }
 
         Button {
             Layout.fillWidth: true
@@ -64,7 +59,7 @@ Dialog {
             }
             contentItem: Label {
                 text: "清空消息记录"
-                color: parent.enabled ? Theme.errorColor(root.isDark) : palette.mid
+                color: parent.enabled ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
@@ -76,7 +71,7 @@ Dialog {
         title: "清空消息记录"
         modal: true
         anchors.centerIn: Overlay.overlay
-        width: Math.min(380, parent ? parent.width - 48 : 380)
+        width: Math.min(380, root.width)
 
         Label {
             width: parent.width
@@ -98,7 +93,7 @@ Dialog {
                 }
                 contentItem: Label {
                     text: "清空"
-                    color: Theme.errorColor(root.isDark)
+                    color: Kirigami.Theme.negativeTextColor
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }

@@ -37,11 +37,6 @@ int SettingsController::retentionDays() const
     return m_container->preferences->config().retentionDays;
 }
 
-QString SettingsController::retentionLabel() const
-{
-    return Formatters::formatRetentionLabel(retentionDays());
-}
-
 bool SettingsController::minimizeToTray() const
 {
     return m_container->preferences->config().minimizeToTray;

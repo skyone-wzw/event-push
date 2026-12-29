@@ -32,7 +32,7 @@ QString PlainTextEventHandler::displayName() const
 
 QString PlainTextEventHandler::iconName() const
 {
-    return QStringLiteral("mail-message");
+    return QStringLiteral("dialog-messages");
 }
 
 bool PlainTextEventHandler::handleIncoming(const RawEventEnvelope &envelope, QString *errorOut)

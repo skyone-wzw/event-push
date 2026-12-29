@@ -17,10 +17,6 @@ struct BackupReportItem {
     QString statusLabel;
     QString host;
     QString durationText;
-    int okCount = 0;
-    int failCount = 0;
-    int skipCount = 0;
-    int taskCount = 0;
     QString topMessage;
     QVariantList tasks;
     QString timeRangeText;
@@ -36,6 +32,7 @@ class BackupReportListModel : public QAbstractListModel
     Q_OBJECT
     Q_PROPERTY(int filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+    Q_PROPERTY(bool hasUnread READ hasUnread NOTIFY countChanged)
     Q_PROPERTY(int totalCount READ totalCount NOTIFY countsChanged)
     Q_PROPERTY(int issueCount READ issueCount NOTIFY countsChanged)
 public:
@@ -54,10 +51,6 @@ public:
         StatusLabelRole,
         HostRole,
         DurationTextRole,
-        OkCountRole,
-        FailCountRole,
-        SkipCountRole,
-        TaskCountRole,
         TopMessageRole,
         TasksRole,
         TimeRangeTextRole,
@@ -80,6 +73,7 @@ public:
     int totalCount() const { return m_allItems.size(); }
     int issueCount() const { return m_issueCount; }
 
+    bool hasUnread() const;
     Q_INVOKABLE int indexOfId(const QString &id) const;
     void reload();
 

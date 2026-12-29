@@ -1,11 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 
 Item {
     id: root
     property bool tokenVisible: false
-    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     ScrollView {
         anchors.fill: parent
@@ -13,47 +13,36 @@ Item {
 
         Item {
             width: root.width
-            implicitHeight: Math.max(root.height, cardFrame.implicitHeight + 64)
+            implicitHeight: Math.max(root.height, cardFrame.implicitHeight + 4 * Theme.margin)
 
             Frame {
                 id: cardFrame
                 anchors.centerIn: parent
-                width: Math.min(root.width - 48, 460)
-                padding: 28
+                width: Math.min(root.width - 4 * Theme.margin, 460)
+                padding: 2 * Theme.margin
 
                 ColumnLayout {
                     width: parent.width
-                    spacing: 16
+                    spacing: Theme.margin
 
                     // Header row
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        spacing: Theme.spacing
 
                         ToolButton {
                             visible: setupController.step === 1
                             enabled: !setupController.isLoading
-                            text: "←"
+                            icon.name: "go-previous"
                             onClicked: setupController.backToAuth()
                             ToolTip.visible: hovered
                             ToolTip.text: "返回"
                         }
 
-                        ColumnLayout {
+                        Kirigami.Heading {
                             Layout.fillWidth: true
-                            spacing: 2
-
-                            Label {
-                                text: "EventPush"
-                                font.pixelSize: 13
-                                opacity: 0.65
-                            }
-
-                            Label {
-                                text: setupController.step === 0 ? "连接服务器" : "绑定设备"
-                                font.pixelSize: 20
-                                font.weight: Font.Medium
-                            }
+                            level: 2
+                            text: setupController.step === 0 ? "连接服务器" : "绑定设备"
                         }
                     }
 
@@ -61,7 +50,7 @@ Item {
                     ColumnLayout {
                         visible: setupController.step === 0
                         Layout.fillWidth: true
-                        spacing: 12
+                        spacing: Theme.margin
 
                         TextField {
                             id: urlField
@@ -76,7 +65,7 @@ Item {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 6
+                            spacing: Theme.spacing
 
                             TextField {
                                 id: tokenField
@@ -101,18 +90,17 @@ Item {
                             visible: setupController.errorMessage.length > 0
                             Layout.fillWidth: true
                             text: setupController.errorMessage
-                            color: Theme.errorColor(root.isDark)
+                            color: Kirigami.Theme.negativeTextColor
                             wrapMode: Text.Wrap
-                            font.pixelSize: 13
                         }
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 8
+                            spacing: Theme.spacing
 
                             BusyIndicator {
-                                Layout.preferredWidth: 24
-                                Layout.preferredHeight: 24
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                                 visible: setupController.isLoading
                                 running: setupController.isLoading
                             }
@@ -131,7 +119,7 @@ Item {
                     ColumnLayout {
                         visible: setupController.step === 1
                         Layout.fillWidth: true
-                        spacing: 12
+                        spacing: Theme.margin
 
                         TextField {
                             Layout.fillWidth: true
@@ -148,7 +136,6 @@ Item {
                             Label {
                                 Layout.fillWidth: true
                                 text: "推送服务"
-                                font.pixelSize: 14
                                 font.weight: Font.Medium
                             }
 
@@ -162,23 +149,23 @@ Item {
 
                         Frame {
                             Layout.fillWidth: true
-                            padding: 12
+                            padding: Theme.margin
 
                             ColumnLayout {
                                 width: parent.width
-                                spacing: 4
+                                spacing: Theme.smallSpacing
 
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 8
+                                    spacing: Theme.spacing
 
                                     Rectangle {
-                                        width: 10
-                                        height: 10
-                                        radius: 5
+                                        width: Theme.spacing
+                                        height: width
+                                        radius: width / 2
                                         color: setupController.distributorFound
-                                            ? Theme.statusAccent("success", root.isDark)
-                                            : Theme.errorColor(root.isDark)
+                                            ? Kirigami.Theme.positiveTextColor
+                                            : Kirigami.Theme.negativeTextColor
                                     }
 
                                     Label {
@@ -196,7 +183,7 @@ Item {
                                     Layout.fillWidth: true
                                     text: setupController.distributorDetail
                                     opacity: 0.7
-                                    font.pixelSize: 12
+                                    font: Kirigami.Theme.smallFont
                                     wrapMode: Text.Wrap
                                 }
                             }
@@ -206,18 +193,17 @@ Item {
                             visible: setupController.errorMessage.length > 0
                             Layout.fillWidth: true
                             text: setupController.errorMessage
-                            color: Theme.errorColor(root.isDark)
+                            color: Kirigami.Theme.negativeTextColor
                             wrapMode: Text.Wrap
-                            font.pixelSize: 13
                         }
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 8
+                            spacing: Theme.spacing
 
                             BusyIndicator {
-                                Layout.preferredWidth: 24
-                                Layout.preferredHeight: 24
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                                 visible: setupController.isLoading
                                 running: setupController.isLoading
                             }

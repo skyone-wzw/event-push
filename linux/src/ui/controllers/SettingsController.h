@@ -13,7 +13,6 @@ class SettingsController : public QObject
     Q_OBJECT
     Q_PROPERTY(bool masterPushEnabled READ masterPushEnabled NOTIFY stateChanged)
     Q_PROPERTY(int retentionDays READ retentionDays NOTIFY stateChanged)
-    Q_PROPERTY(QString retentionLabel READ retentionLabel NOTIFY stateChanged)
     Q_PROPERTY(bool minimizeToTray READ minimizeToTray NOTIFY stateChanged)
     Q_PROPERTY(QString deviceName READ deviceName NOTIFY stateChanged)
     Q_PROPERTY(QString serverUrl READ serverUrl NOTIFY stateChanged)
@@ -26,7 +25,6 @@ public:
 
     bool masterPushEnabled() const;
     int retentionDays() const;
-    QString retentionLabel() const;
     bool minimizeToTray() const;
     QString deviceName() const;
     QString serverUrl() const;

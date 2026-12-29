@@ -24,6 +24,7 @@ find_package(KUnifiedPush REQUIRED)
 find_package(KF6Notifications REQUIRED)
 find_package(KF6StatusNotifierItem REQUIRED)
 find_package(KF6DBusAddons REQUIRED)
+find_package(KF6Kirigami REQUIRED)
 find_package(OpenSSL REQUIRED)
 
 qt_standard_project_setup(REQUIRES 6.8)
@@ -131,6 +132,10 @@ set(QML_FILES
     src/ui/qml/PlainTextPane.qml
     src/ui/qml/BackupPane.qml
     src/ui/qml/SettingsPane.qml
+    src/ui/qml/components/AppCard.qml
+    src/ui/qml/components/CategoryActions.qml
+    src/ui/qml/components/MessageActions.qml
+    src/ui/qml/components/SecondaryLabel.qml
     src/ui/qml/components/MessageTypeSettingsDialog.qml
     src/ui/qml/components/BackupTaskRow.qml
 )

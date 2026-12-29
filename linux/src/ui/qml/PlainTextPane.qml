@@ -1,14 +1,14 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 import "components"
 
 ColumnLayout {
     id: root
-    spacing: 0
+    spacing: Theme.margin
 
     property var expandedIds: ({})
-    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     function toggleExpanded(msgId) {
         var next = Object.assign({}, expandedIds)
@@ -46,191 +46,111 @@ ColumnLayout {
         function onCountChanged() { root.applyHighlightIfPossible() }
     }
 
-    ToolBar {
+    RowLayout {
         Layout.fillWidth: true
+        spacing: Theme.smallSpacing
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 8
-            spacing: 8
+        SecondaryLabel {
+            Layout.fillWidth: true
+            text: listView.count > 0 ? "全部 (" + listView.count + ")" : ""
+        }
 
-            Label {
-                Layout.fillWidth: true
-                text: "纯文本消息"
-                font.pixelSize: 16
-                font.weight: Font.Medium
-            }
-
-            ToolButton {
-                text: "全部已读"
-                visible: appController.plainTextModel.count > 0
-                onClicked: appController.markAllRead("plain_text")
-            }
-
-            ToolButton {
-                text: "消息设置"
-                onClicked: typeSettingsDialog.open()
-            }
+        CategoryActions {
+            typeKey: "plain_text"
+            typeDisplayName: "纯文本消息"
+            messageCount: listView.count
+            hasUnread: appController.plainTextModel.hasUnread
         }
     }
 
-    Item {
+    ListView {
+        id: listView
         Layout.fillWidth: true
         Layout.fillHeight: true
+        clip: true
+        spacing: Theme.margin
+        model: appController.plainTextModel
+        ScrollBar.vertical: ScrollBar {}
 
-        Label {
-            visible: appController.plainTextModel.count === 0
+        SecondaryLabel {
+            visible: listView.count === 0
             anchors.centerIn: parent
             text: "暂无消息"
-            font.pixelSize: 15
-            opacity: 0.6
         }
 
-        ListView {
-            id: listView
-            visible: appController.plainTextModel.count > 0
-            anchors.fill: parent
-            clip: true
-            topMargin: 16
-            bottomMargin: 24
-            spacing: 10
-            model: appController.plainTextModel
+        delegate: AppCard {
+            id: row
+            required property string id
+            required property string title
+            required property string body
+            required property string source
+            required property string createdAtText
+            required property bool isRead
+            required property string copyText
+            readonly property bool expanded: Boolean(root.expandedIds[row.id])
 
-            ScrollBar.vertical: ScrollBar {}
+            width: listView.width
+            interactive: true
+            highlighted: appController.highlightMessageId === row.id
+            onClicked: {
+                if (highlighted) {
+                    appController.clearHighlight()
+                }
+                root.toggleExpanded(row.id)
+                if (!isRead) {
+                    appController.markAsRead(row.id)
+                }
+            }
 
-            delegate: Item {
-                id: rowWrapper
-                required property string id
-                required property string title
-                required property string body
-                required property string source
-                required property string createdAtText
-                required property bool isRead
-                required property string copyText
+            contentItem: ColumnLayout {
+                spacing: Theme.smallSpacing
 
-                readonly property bool isExpanded: Boolean(root.expandedIds[id])
-                readonly property bool isHighlighted: appController.highlightMessageId === id
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spacing
 
-                width: listView.width
-                implicitHeight: cardRect.implicitHeight
-
-                Rectangle {
-                    id: cardRect
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width - 32, 820)
-                    implicitHeight: cardColumn.implicitHeight + 28
-                    radius: 8
-                    color: rowWrapper.isHighlighted
-                        ? Qt.alpha(palette.highlight, root.isDark ? 0.22 : 0.12)
-                        : palette.base
-                    border.width: rowWrapper.isHighlighted ? 1.5 : 1
-                    border.color: rowWrapper.isHighlighted
-                        ? palette.highlight
-                        : Qt.alpha(palette.mid, 0.45)
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (!rowWrapper.isRead) {
-                                appController.markAsRead(rowWrapper.id)
-                            }
-                            if (rowWrapper.isHighlighted) {
-                                appController.clearHighlight()
-                            }
-                            root.toggleExpanded(rowWrapper.id)
-                        }
+                    Rectangle {
+                        visible: !row.isRead
+                        implicitWidth: Theme.spacing
+                        implicitHeight: Theme.spacing
+                        radius: width / 2
+                        color: Kirigami.Theme.highlightColor
                     }
 
-                    ColumnLayout {
-                        id: cardColumn
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 14
-                        spacing: 6
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            Rectangle {
-                                visible: !rowWrapper.isRead
-                                width: 8
-                                height: 8
-                                radius: 4
-                                color: palette.highlight
-                            }
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: rowWrapper.title
-                                font.pixelSize: 15
-                                font.weight: Font.Medium
-                                elide: Text.ElideRight
-                            }
-
-                            Label {
-                                text: rowWrapper.createdAtText
-                                font.pixelSize: 12
-                                opacity: 0.62
-                            }
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: rowWrapper.body
-                            font.pixelSize: 14
-                            wrapMode: Text.Wrap
-                            elide: Text.ElideRight
-                            maximumLineCount: rowWrapper.isExpanded ? 1000 : 4
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            Rectangle {
-                                visible: rowWrapper.source.length > 0
-                                implicitWidth: sourceLabel.implicitWidth + 14
-                                implicitHeight: sourceLabel.implicitHeight + 6
-                                radius: 4
-                                color: Qt.alpha(palette.text, 0.08)
-
-                                Label {
-                                    id: sourceLabel
-                                    anchors.centerIn: parent
-                                    text: rowWrapper.source
-                                    font.pixelSize: 11
-                                    opacity: 0.78
-                                }
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            ToolButton {
-                                text: "复制"
-                                font.pixelSize: 12
-                                onClicked: appController.copyToClipboard(rowWrapper.copyText)
-                            }
-
-                            ToolButton {
-                                text: "删除"
-                                font.pixelSize: 12
-                                onClicked: appController.deleteMessage(rowWrapper.id)
-                            }
-                        }
+                    Label {
+                        text: row.title
+                        textFormat: Text.PlainText
+                        font.bold: true
+                        elide: Text.ElideRight
+                        wrapMode: row.expanded ? Text.Wrap : Text.NoWrap
                     }
+
+                    SecondaryLabel {
+                        Layout.fillWidth: true
+                        text: row.source
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                    }
+
+                    SecondaryLabel {
+                        text: row.createdAtText
+                    }
+
+                    MessageActions {
+                        messageId: row.id
+                        copyText: row.copyText
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: row.body
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideRight
+                    maximumLineCount: row.expanded ? 1000 : 4
                 }
             }
         }
-    }
-
-    MessageTypeSettingsDialog {
-        id: typeSettingsDialog
-        typeKey: "plain_text"
-        typeDisplayName: "纯文本消息"
-        messageCount: appController.plainTextModel.count
     }
 }

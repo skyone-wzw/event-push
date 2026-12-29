@@ -7,6 +7,8 @@
 
 #include <QVariantMap>
 
+#include <algorithm>
+
 namespace EventPush {
 namespace {
 
@@ -67,14 +69,6 @@ QVariant BackupReportListModel::data(const QModelIndex &index, int role) const
         return item.host;
     case DurationTextRole:
         return item.durationText;
-    case OkCountRole:
-        return item.okCount;
-    case FailCountRole:
-        return item.failCount;
-    case SkipCountRole:
-        return item.skipCount;
-    case TaskCountRole:
-        return item.taskCount;
     case TopMessageRole:
         return item.topMessage;
     case TasksRole:
@@ -106,10 +100,6 @@ QHash<int, QByteArray> BackupReportListModel::roleNames() const
         {StatusLabelRole, "statusLabel"},
         {HostRole, "host"},
         {DurationTextRole, "durationText"},
-        {OkCountRole, "okCount"},
-        {FailCountRole, "failCount"},
-        {SkipCountRole, "skipCount"},
-        {TaskCountRole, "taskCount"},
         {TopMessageRole, "topMessage"},
         {TasksRole, "tasks"},
         {TimeRangeTextRole, "timeRangeText"},
@@ -129,6 +119,13 @@ void BackupReportListModel::setFilter(int filter)
     m_filter = filter;
     applyFilter();
     Q_EMIT filterChanged();
+}
+
+bool BackupReportListModel::hasUnread() const
+{
+    return std::any_of(m_allItems.cbegin(), m_allItems.cend(), [](const auto &item) {
+        return !item.isRead;
+    });
 }
 
 int BackupReportListModel::indexOfId(const QString &id) const
@@ -177,19 +174,7 @@ void BackupReportListModel::reload()
                 item.topMessage = p.message.value_or(QString()).trimmed();
                 item.timeRangeText = Formatters::formatTimeRange(p.startedAt, p.finishedAt)
                     .value_or(QString());
-                item.taskCount = p.tasks.size();
                 for (const BackupTask &task : p.tasks) {
-                    switch (task.status) {
-                    case BackupTaskStatus::Success:
-                        ++item.okCount;
-                        break;
-                    case BackupTaskStatus::Failed:
-                        ++item.failCount;
-                        break;
-                    case BackupTaskStatus::Skipped:
-                        ++item.skipCount;
-                        break;
-                    }
                     QVariantMap taskMap;
                     taskMap.insert(QStringLiteral("name"), task.name);
                     taskMap.insert(QStringLiteral("status"), EventJson::backupTaskStatusKey(task.status));

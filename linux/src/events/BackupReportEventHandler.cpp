@@ -34,7 +34,7 @@ QString BackupReportEventHandler::displayName() const
 
 QString BackupReportEventHandler::iconName() const
 {
-    return QStringLiteral("drive-harddisk");
+    return QStringLiteral("cloud-upload");
 }
 
 bool BackupReportEventHandler::handleIncoming(const RawEventEnvelope &envelope, QString *errorOut)

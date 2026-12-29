@@ -1,14 +1,14 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 import "components"
 
 ColumnLayout {
     id: root
-    spacing: 0
+    spacing: Theme.margin
 
     property var expandedIds: ({})
-    readonly property bool isDark: palette.window.hslLightness < 0.5
 
     function toggleExpanded(msgId) {
         var next = Object.assign({}, expandedIds)
@@ -18,26 +18,6 @@ ColumnLayout {
             next[msgId] = true
         }
         expandedIds = next
-    }
-
-    function selectPreviewTasks(tasks, expanded) {
-        if (!tasks || tasks.length === 0) {
-            return { visible: [], hiddenCount: 0 }
-        }
-        if (expanded || tasks.length <= 5) {
-            return { visible: tasks, hiddenCount: 0 }
-        }
-        var failed = []
-        var others = []
-        for (var i = 0; i < tasks.length; ++i) {
-            if (tasks[i].status === "failed") {
-                failed.push(tasks[i])
-            } else {
-                others.push(tasks[i])
-            }
-        }
-        var preview = failed.concat(others).slice(0, 4)
-        return { visible: preview, hiddenCount: tasks.length - preview.length }
     }
 
     function applyHighlightIfPossible() {
@@ -69,432 +49,211 @@ ColumnLayout {
         function onCountChanged() { root.applyHighlightIfPossible() }
     }
 
-    ToolBar {
+    RowLayout {
         Layout.fillWidth: true
+        spacing: Theme.smallSpacing
 
         RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 8
-            spacing: 8
-
-            Label {
-                Layout.fillWidth: true
-                text: "备份通知"
-                font.pixelSize: 16
-                font.weight: Font.Medium
-            }
+            id: filters
+            visible: listView.model.totalCount > 0
+            spacing: Theme.smallSpacing
 
             ToolButton {
-                text: "全部已读"
-                visible: appController.backupReportModel.totalCount > 0
-                onClicked: appController.markAllRead("backup_report")
-            }
-
-            ToolButton {
-                text: "消息设置"
-                onClicked: typeSettingsDialog.open()
-            }
-        }
-    }
-
-    // Filter row
-    Item {
-        visible: appController.backupReportModel.totalCount > 0
-        Layout.fillWidth: true
-        implicitHeight: filterRow.implicitHeight + 16
-
-        RowLayout {
-            id: filterRow
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(parent.width - 32, 820)
-            spacing: 8
-
-            Button {
-                text: "全部"
+                text: "全部 (" + listView.model.totalCount + ")"
                 checkable: true
-                checked: appController.backupReportModel.filter === 0
-                onClicked: appController.backupReportModel.filter = 0
+                autoExclusive: true
+                checked: listView.model.filter === 0
+                onClicked: listView.model.filter = 0
             }
 
-            Button {
+            ToolButton {
                 text: "成功"
                 checkable: true
-                checked: appController.backupReportModel.filter === 1
-                onClicked: appController.backupReportModel.filter = 1
+                autoExclusive: true
+                checked: listView.model.filter === 1
+                onClicked: listView.model.filter = 1
             }
 
-            Button {
-                text: appController.backupReportModel.issueCount > 0
-                    ? "异常 (" + appController.backupReportModel.issueCount + ")"
-                    : "异常"
+            ToolButton {
+                text: listView.model.issueCount > 0 ? "异常 (" + listView.model.issueCount + ")" : "异常"
                 checkable: true
-                checked: appController.backupReportModel.filter === 2
-                onClicked: appController.backupReportModel.filter = 2
+                autoExclusive: true
+                checked: listView.model.filter === 2
+                onClicked: listView.model.filter = 2
             }
+        }
 
-            Item { Layout.fillWidth: true }
+        Item { Layout.fillWidth: true }
+
+        CategoryActions {
+            typeKey: "backup_report"
+            typeDisplayName: "备份通知"
+            messageCount: listView.model.totalCount
+            hasUnread: listView.model.hasUnread
+            compact: root.width - filters.implicitWidth < Kirigami.Units.gridUnit * 13
         }
     }
 
-    Item {
+    ListView {
+        id: listView
         Layout.fillWidth: true
         Layout.fillHeight: true
+        clip: true
+        spacing: Theme.margin
+        model: appController.backupReportModel
+        ScrollBar.vertical: ScrollBar {}
 
-        Label {
-            visible: appController.backupReportModel.count === 0
+        SecondaryLabel {
+            visible: listView.count === 0
             anchors.centerIn: parent
-            text: appController.backupReportModel.totalCount === 0
-                ? "暂无备份记录"
-                : "没有匹配的记录"
-            font.pixelSize: 15
-            opacity: 0.6
+            text: listView.model.totalCount === 0 ? "暂无备份记录" : "没有匹配的记录"
         }
 
-        ListView {
-            id: listView
-            visible: appController.backupReportModel.count > 0
-            anchors.fill: parent
-            clip: true
-            topMargin: 8
-            bottomMargin: 24
-            spacing: 12
-            model: appController.backupReportModel
+        delegate: AppCard {
+            id: report
+            required property string id
+            required property bool isRead
+            required property bool hasParsedPayload
+            required property string status
+            required property string statusLabel
+            required property string host
+            required property string durationText
+            required property string topMessage
+            required property var tasks
+            required property string timeRangeText
+            required property string source
+            required property string createdAtText
+            required property string fallbackTitle
+            required property string fallbackBody
+            required property string copyText
 
-            ScrollBar.vertical: ScrollBar {}
+            readonly property bool expanded: Boolean(root.expandedIds[report.id])
+            readonly property int visibleTasks: expanded || tasks.length <= 5 ? tasks.length : 4
 
-            delegate: Item {
-                id: itemWrapper
-                required property string id
-                required property bool isRead
-                required property bool hasParsedPayload
-                required property string status
-                required property string statusLabel
-                required property string host
-                required property string durationText
-                required property int okCount
-                required property int failCount
-                required property int skipCount
-                required property int taskCount
-                required property string topMessage
-                required property var tasks
-                required property string timeRangeText
-                required property string source
-                required property string createdAtText
-                required property string fallbackTitle
-                required property string fallbackBody
-                required property string copyText
+            width: listView.width
+            interactive: true
+            highlighted: appController.highlightMessageId === report.id
+            onClicked: {
+                if (highlighted) {
+                    appController.clearHighlight()
+                }
+                root.toggleExpanded(report.id)
+                if (!isRead) {
+                    appController.markAsRead(report.id)
+                }
+            }
 
-                readonly property bool isExpanded: Boolean(root.expandedIds[id])
-                readonly property bool isHighlighted: appController.highlightMessageId === id
-                readonly property var taskPreview: root.selectPreviewTasks(tasks, isExpanded)
+            contentItem: ColumnLayout {
+                spacing: Theme.spacing
 
-                width: listView.width
-                implicitHeight: cardRect.implicitHeight
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spacing
 
-                Rectangle {
-                    id: cardRect
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width - 32, 820)
-                    implicitHeight: cardColumn.implicitHeight + 32
-                    radius: 8
-                    color: itemWrapper.isHighlighted
-                        ? Qt.alpha(palette.highlight, root.isDark ? 0.20 : 0.10)
-                        : palette.base
-                    border.width: itemWrapper.isHighlighted ? 1.5 : 1
-                    border.color: itemWrapper.isHighlighted
-                        ? palette.highlight
-                        : Qt.alpha(palette.mid, 0.45)
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (!itemWrapper.isRead) {
-                                appController.markAsRead(itemWrapper.id)
-                            }
-                            if (itemWrapper.isHighlighted) {
-                                appController.clearHighlight()
-                            }
-                            root.toggleExpanded(itemWrapper.id)
-                        }
+                    Rectangle {
+                        visible: !report.isRead
+                        implicitWidth: Theme.spacing
+                        implicitHeight: Theme.spacing
+                        radius: width / 2
+                        color: Kirigami.Theme.highlightColor
                     }
 
-                    ColumnLayout {
-                        id: cardColumn
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 16
-                        spacing: 12
+                    Label {
+                        text: report.hasParsedPayload ? report.host : report.fallbackTitle
+                        textFormat: Text.PlainText
+                        font.bold: true
+                        elide: Text.ElideRight
+                        wrapMode: report.expanded ? Text.Wrap : Text.NoWrap
+                    }
 
-                        // Fallback layout when raw JSON payload fails to parse
-                        ColumnLayout {
-                            visible: !itemWrapper.hasParsedPayload
-                            Layout.fillWidth: true
-                            spacing: 6
+                    Label {
+                        visible: report.hasParsedPayload
+                        text: report.statusLabel
+                        color: report.status === "success" ? Kirigami.Theme.positiveTextColor
+                            : report.status === "partial" ? Kirigami.Theme.neutralTextColor
+                            : Kirigami.Theme.negativeTextColor
+                    }
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: itemWrapper.fallbackTitle
-                                    font.pixelSize: 15
-                                    font.weight: Font.Medium
-                                }
-                                Label {
-                                    text: itemWrapper.createdAtText
-                                    font.pixelSize: 12
-                                    opacity: 0.62
-                                }
-                            }
+                    Item { Layout.fillWidth: true }
 
-                            Label {
-                                Layout.fillWidth: true
-                                text: itemWrapper.fallbackBody
-                                wrapMode: Text.Wrap
-                                opacity: 0.78
-                            }
+                    SecondaryLabel {
+                        visible: report.durationText.length > 0
+                        text: "耗时 " + report.durationText + "  ·"
+                    }
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Item { Layout.fillWidth: true }
-                                ToolButton {
-                                    text: "删除"
-                                    font.pixelSize: 12
-                                    onClicked: appController.deleteMessage(itemWrapper.id)
-                                }
-                            }
-                        }
+                    SecondaryLabel {
+                        text: report.createdAtText
+                    }
 
-                        // Structured backup report layout
-                        ColumnLayout {
-                            visible: itemWrapper.hasParsedPayload
-                            Layout.fillWidth: true
-                            spacing: 10
+                    ToolButton {
+                        visible: report.hasParsedPayload
+                        icon.name: report.expanded ? "arrow-down" : "arrow-right"
+                        icon.width: Kirigami.Units.iconSizes.small
+                        icon.height: Kirigami.Units.iconSizes.small
+                        Accessible.name: report.host
+                        onClicked: report.clicked()
+                    }
 
-                            // 1. Unread dot + status badge + time
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
+                    MessageActions {
+                        visible: !report.hasParsedPayload
+                        messageId: report.id
+                    }
+                }
 
-                                Rectangle {
-                                    visible: !itemWrapper.isRead
-                                    width: 8
-                                    height: 8
-                                    radius: 4
-                                    color: palette.highlight
-                                }
+                Label {
+                    visible: text.length > 0
+                    Layout.fillWidth: true
+                    text: report.hasParsedPayload ? report.topMessage : report.fallbackBody
+                    textFormat: Text.PlainText
+                    color: report.status === "failed" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideRight
+                    maximumLineCount: report.hasParsedPayload && !report.expanded ? 2 : 1000
+                }
 
-                                Rectangle {
-                                    implicitWidth: badgeText.implicitWidth + 18
-                                    implicitHeight: badgeText.implicitHeight + 6
-                                    radius: 10
-                                    color: Theme.statusContainer(itemWrapper.status, root.isDark)
+                Kirigami.Separator {
+                    Layout.fillWidth: true
+                    visible: report.visibleTasks > 0
+                }
 
-                                    Label {
-                                        id: badgeText
-                                        anchors.centerIn: parent
-                                        text: itemWrapper.statusLabel
-                                        color: Theme.statusOnContainer(itemWrapper.status, root.isDark)
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
-                                    }
-                                }
+                Repeater {
+                    model: report.visibleTasks
+                    delegate: BackupTaskRow {
+                        required property int index
+                        Layout.fillWidth: true
+                        taskData: report.tasks[index]
+                        expanded: report.expanded
+                    }
+                }
 
-                                Item { Layout.fillWidth: true }
+                SecondaryLabel {
+                    visible: report.tasks.length > report.visibleTasks
+                    text: "还有 " + (report.tasks.length - report.visibleTasks) + " 项"
+                }
 
-                                Label {
-                                    text: itemWrapper.createdAtText
-                                    font.pixelSize: 12
-                                    opacity: 0.62
-                                }
-                            }
+                Kirigami.Separator {
+                    Layout.fillWidth: true
+                    visible: report.expanded && report.hasParsedPayload
+                }
 
-                            // 2. Host + duration + ok/total
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
+                RowLayout {
+                    visible: report.expanded && report.hasParsedPayload
+                    Layout.fillWidth: true
+                    spacing: Theme.spacing
 
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: itemWrapper.host
-                                    font.pixelSize: 16
-                                    font.weight: Font.DemiBold
-                                    elide: Text.ElideRight
-                                }
+                    SecondaryLabel {
+                        Layout.fillWidth: true
+                        text: [report.source, report.timeRangeText].filter(Boolean).join("  ·  ")
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
 
-                                Label {
-                                    visible: itemWrapper.durationText.length > 0
-                                    text: itemWrapper.durationText
-                                    font.family: "monospace"
-                                    font.pixelSize: 12
-                                    opacity: 0.72
-                                }
-
-                                Label {
-                                    visible: itemWrapper.taskCount > 0
-                                    text: itemWrapper.okCount + "/" + itemWrapper.taskCount
-                                    font.family: "monospace"
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                    color: Theme.statusAccent(itemWrapper.status, root.isDark)
-                                }
-                            }
-
-                            // 3. Segmented task health bar
-                            RowLayout {
-                                visible: itemWrapper.taskCount > 0
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 4
-                                spacing: 2
-
-                                Rectangle {
-                                    visible: itemWrapper.okCount > 0
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    Layout.preferredWidth: itemWrapper.okCount
-                                    radius: 2
-                                    color: Theme.taskStatusColor("success", root.isDark, palette.mid)
-                                }
-                                Rectangle {
-                                    visible: itemWrapper.failCount > 0
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    Layout.preferredWidth: itemWrapper.failCount
-                                    radius: 2
-                                    color: Theme.taskStatusColor("failed", root.isDark, palette.mid)
-                                }
-                                Rectangle {
-                                    visible: itemWrapper.skipCount > 0
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    Layout.preferredWidth: itemWrapper.skipCount
-                                    radius: 2
-                                    color: Qt.alpha(palette.mid, 0.45)
-                                }
-                            }
-
-                            // 4. Optional top-level message
-                            Label {
-                                visible: itemWrapper.topMessage.length > 0
-                                Layout.fillWidth: true
-                                text: itemWrapper.topMessage
-                                font.pixelSize: 13
-                                color: itemWrapper.status === "failed"
-                                    ? Theme.errorColor(root.isDark)
-                                    : palette.text
-                                opacity: itemWrapper.status === "failed" ? 1.0 : 0.75
-                                wrapMode: Text.Wrap
-                                elide: Text.ElideRight
-                                maximumLineCount: itemWrapper.isExpanded ? 100 : 2
-                            }
-
-                            // 5. Task list container
-                            Rectangle {
-                                visible: itemWrapper.taskCount > 0
-                                Layout.fillWidth: true
-                                implicitHeight: taskColumn.implicitHeight + 24
-                                radius: 6
-                                color: Qt.alpha(palette.text, root.isDark ? 0.06 : 0.04)
-
-                                ColumnLayout {
-                                    id: taskColumn
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    anchors.margins: 12
-                                    spacing: 8
-
-                                    Repeater {
-                                        model: itemWrapper.taskPreview.visible
-                                        delegate: BackupTaskRow {
-                                            required property var modelData
-                                            Layout.fillWidth: true
-                                            taskData: modelData
-                                            expanded: itemWrapper.isExpanded
-                                            isDark: root.isDark
-                                        }
-                                    }
-
-                                    Label {
-                                        visible: itemWrapper.taskPreview.hiddenCount > 0
-                                        text: "还有 " + itemWrapper.taskPreview.hiddenCount + " 项"
-                                        font.pixelSize: 12
-                                        color: palette.highlight
-                                    }
-                                }
-                            }
-
-                            // 6. Expanded details & actions
-                            ColumnLayout {
-                                visible: itemWrapper.isExpanded
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 1
-                                    color: palette.mid
-                                    opacity: 0.3
-                                }
-
-                                Label {
-                                    visible: itemWrapper.timeRangeText.length > 0
-                                    Layout.fillWidth: true
-                                    text: itemWrapper.timeRangeText
-                                    font.family: "monospace"
-                                    font.pixelSize: 12
-                                    opacity: 0.72
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-
-                                    Rectangle {
-                                        visible: itemWrapper.source.length > 0
-                                        implicitWidth: srcLabel.implicitWidth + 14
-                                        implicitHeight: srcLabel.implicitHeight + 6
-                                        radius: 4
-                                        color: Qt.alpha(palette.text, 0.08)
-
-                                        Label {
-                                            id: srcLabel
-                                            anchors.centerIn: parent
-                                            text: itemWrapper.source
-                                            font.pixelSize: 11
-                                            opacity: 0.78
-                                        }
-                                    }
-
-                                    Item { Layout.fillWidth: true }
-
-                                    ToolButton {
-                                        text: "复制"
-                                        font.pixelSize: 12
-                                        onClicked: appController.copyToClipboard(itemWrapper.copyText)
-                                    }
-
-                                    ToolButton {
-                                        text: "删除"
-                                        font.pixelSize: 12
-                                        onClicked: appController.deleteMessage(itemWrapper.id)
-                                    }
-                                }
-                            }
-                        }
+                    MessageActions {
+                        messageId: report.id
+                        copyText: report.copyText
                     }
                 }
             }
         }
-    }
-
-    MessageTypeSettingsDialog {
-        id: typeSettingsDialog
-        typeKey: "backup_report"
-        typeDisplayName: "备份通知"
-        messageCount: appController.backupReportModel.totalCount
     }
 }

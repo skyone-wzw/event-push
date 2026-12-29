@@ -4,6 +4,8 @@
 #include "events/PlainTextEventHandler.h"
 #include "ui/common/Formatters.h"
 
+#include <algorithm>
+
 namespace EventPush {
 
 PlainTextListModel::PlainTextListModel(MessageRepository *repository, QObject *parent)
@@ -62,6 +64,13 @@ QHash<int, QByteArray> PlainTextListModel::roleNames() const
         {IsReadRole, "isRead"},
         {CopyTextRole, "copyText"},
     };
+}
+
+bool PlainTextListModel::hasUnread() const
+{
+    return std::any_of(m_items.cbegin(), m_items.cend(), [](const auto &item) {
+        return !item.isRead;
+    });
 }
 
 int PlainTextListModel::indexOfId(const QString &id) const

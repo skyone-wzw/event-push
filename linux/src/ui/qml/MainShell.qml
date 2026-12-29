@@ -1,9 +1,8 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 
 RowLayout {
-    id: root
     spacing: 0
 
     Sidebar {
@@ -11,16 +10,14 @@ RowLayout {
         Layout.fillHeight: true
     }
 
-    Rectangle {
-        Layout.preferredWidth: 1
+    Kirigami.Separator {
         Layout.fillHeight: true
-        color: palette.mid
-        opacity: 0.35
     }
 
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.margins: Theme.margin
 
         PlainTextPane {
             anchors.fill: parent

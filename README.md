@@ -230,7 +230,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 - CMake 3.24+、Ninja、C++20 编译器
 - Qt 6（`Core` / `Gui` / `Widgets` / `Quick` / `QuickControls2` / `Qml` / `Sql` / `Network` / `DBus` / `Test`）
-- `KUnifiedPush`、`KF6Notifications`、`KF6StatusNotifierItem`、`KF6DBusAddons`、`OpenSSL`
+- `KUnifiedPush`、`KF6Notifications`、`KF6StatusNotifierItem`、`KF6DBusAddons`、`KF6Kirigami`、`OpenSSL`
 - 已安装并运行的 UnifiedPush 分发器（如 `kunifiedpush-distributor`）
 
 ### 构建与测试
