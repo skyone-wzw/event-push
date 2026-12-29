@@ -1,0 +1,43 @@
+pkgname=eventpush
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='End-to-end encrypted UnifiedPush notification client for KDE Plasma'
+arch=('x86_64')
+license=('LicenseRef-proprietary')
+depends=(
+    'glibc'
+    'kdbusaddons'
+    'kirigami'
+    'knotifications'
+    'kstatusnotifieritem'
+    'kunifiedpush'
+    'libgcc'
+    'libglvnd'
+    'libstdc++'
+    'openssl'
+    'qqc2-desktop-style'
+    'qt6-base>=6.8'
+    'qt6-declarative'
+    'qt6-svg'
+)
+makedepends=('cmake' 'ninja')
+options=('!debug')
+source=('LICENSE')
+sha256sums=('f8248cc5a94130397b42ee6bcddf8090d1874c57ba3dd1d0770b752f26d0007c')
+
+build() {
+    cmake -S "$startdir/.." -B "$srcdir/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=None \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_SKIP_INSTALL_RPATH=ON
+    cmake --build "$srcdir/build"
+}
+
+check() {
+    ctest --test-dir "$srcdir/build" --output-on-failure
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
