@@ -180,6 +180,8 @@ class SetupViewModel(
                             distributor = distributor,
                             endpoint = registeredEndpoint.url,
                             enabled = registered.enabled,
+                            p256dh = registeredEndpoint.p256dh,
+                            auth = registeredEndpoint.auth,
                         )
                         _uiState.update {
                             it.copy(

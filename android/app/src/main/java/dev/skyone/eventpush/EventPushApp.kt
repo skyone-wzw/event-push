@@ -13,13 +13,14 @@ import dev.skyone.eventpush.events.EventTypeRegistry
 import dev.skyone.eventpush.events.types.BackupReportEventSpec
 import dev.skyone.eventpush.events.types.PlainTextEventSpec
 import dev.skyone.eventpush.push.NotificationHelper
+import dev.skyone.eventpush.push.PushSyncManager
 import dev.skyone.eventpush.push.RegistrationCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class AppContainer(app: Application) {
+class AppContainer(app: Application, val appScope: CoroutineScope) {
     val preferences = AppPreferences(app)
     val database = EventPushDatabase.build(app)
     val messageDao = database.messageDao()
@@ -28,6 +29,7 @@ class AppContainer(app: Application) {
     val retentionCleaner = RetentionCleaner(messageDao, preferences)
     val notificationHelper = NotificationHelper(app)
     val registrationCoordinator = RegistrationCoordinator()
+    val pushSyncManager = PushSyncManager(preferences, appScope)
 
     val eventTypeRegistry = EventTypeRegistry(
         specs = listOf(
@@ -53,7 +55,7 @@ class EventPushApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        container = AppContainer(this, appScope)
         container.notificationHelper.ensureChannels(container.eventTypeRegistry.allSpecs())
         RetentionWorker.schedule(this)
         appScope.launch {

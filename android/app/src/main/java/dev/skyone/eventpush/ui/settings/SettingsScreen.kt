@@ -232,7 +232,7 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         showUnbindConfirm = false
-                        vm.unbind(context, onUnbound)
+                        vm.unbind(context, forceLocal = false, onUnbound = onUnbound)
                     },
                 ) {
                     Text("解除绑定", color = MaterialTheme.colorScheme.error)
@@ -240,6 +240,40 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showUnbindConfirm = false }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+
+    val unbindError = state.unbindErrorMessage
+    if (unbindError != null) {
+        AlertDialog(
+            onDismissRequest = vm::dismissUnbindError,
+            title = { Text("无法通知服务器解绑") },
+            text = {
+                Text("$unbindError\n\n若强制本地解绑，服务器可能仍保留该设备记录。")
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = {
+                            vm.unbind(context, forceLocal = true, onUnbound = onUnbound)
+                        },
+                    ) {
+                        Text("强制本地解绑", color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(
+                        onClick = {
+                            vm.unbind(context, forceLocal = false, onUnbound = onUnbound)
+                        },
+                    ) {
+                        Text("重试")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = vm::dismissUnbindError) {
                     Text("取消")
                 }
             },

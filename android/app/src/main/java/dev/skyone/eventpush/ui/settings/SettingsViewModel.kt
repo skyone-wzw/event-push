@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.skyone.eventpush.AppContainer
+import dev.skyone.eventpush.data.network.GatewayException
 import dev.skyone.eventpush.data.network.UpdateDeviceRequest
 import dev.skyone.eventpush.data.prefs.AppConfig
+import dev.skyone.eventpush.push.GatewaySyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +21,7 @@ data class SettingsUiState(
     val isUpdatingSwitch: Boolean = false,
     val isUnbinding: Boolean = false,
     val feedbackMessage: String? = null,
+    val unbindErrorMessage: String? = null,
 )
 
 class SettingsViewModel(
@@ -38,6 +41,10 @@ class SettingsViewModel(
 
     fun consumeFeedback() {
         _uiState.update { it.copy(feedbackMessage = null) }
+    }
+
+    fun dismissUnbindError() {
+        _uiState.update { it.copy(unbindErrorMessage = null) }
     }
 
     private fun syncFromServer() {
@@ -91,22 +98,38 @@ class SettingsViewModel(
         }
     }
 
-    fun unbind(context: Context, onUnbound: () -> Unit) {
+    fun unbind(context: Context, forceLocal: Boolean = false, onUnbound: () -> Unit) {
         val currentConfig = _uiState.value.config
         if (_uiState.value.isUnbinding) return
 
-        _uiState.update { it.copy(isUnbinding = true) }
+        val appContext = context.applicationContext
+        _uiState.update { it.copy(isUnbinding = true, unbindErrorMessage = null) }
         viewModelScope.launch {
-            if (currentConfig.isConfigured) {
-                container.apiClient.deleteDevice(
+            if (!forceLocal && currentConfig.isConfigured) {
+                val result = container.apiClient.deleteDevice(
                     baseUrl = currentConfig.serverUrl,
                     deviceId = currentConfig.deviceId,
                 )
+                if (result.isFailure) {
+                    val error = result.exceptionOrNull()
+                    val statusCode = (error as? GatewayException)?.statusCode
+                    if (statusCode != 404 && statusCode != 401) {
+                        _uiState.update {
+                            it.copy(
+                                isUnbinding = false,
+                                unbindErrorMessage = error?.message ?: "无法通知服务器解除绑定",
+                            )
+                        }
+                        return@launch
+                    }
+                }
             }
-            runCatching { container.identitySigner.deleteKeyPair() }
-            runCatching { UnifiedPush.unregister(context) }
+
+            GatewaySyncWorker.cancel(appContext)
             container.preferences.clearRegistration()
-            _uiState.update { it.copy(isUnbinding = false) }
+            runCatching { container.identitySigner.deleteKeyPair() }
+            runCatching { UnifiedPush.unregister(appContext) }
+            _uiState.update { it.copy(isUnbinding = false, unbindErrorMessage = null) }
             onUnbound()
         }
     }

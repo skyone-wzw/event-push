@@ -93,11 +93,14 @@ fun PlainTextHistoryScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var expandedIds by remember { mutableStateOf(setOf<String>()) }
     var activeHighlightId by remember(highlightId) { mutableStateOf(highlightId) }
+    var handledHighlightId by remember(highlightId) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(highlightId, state.messages) {
         val targetId = highlightId ?: return@LaunchedEffect
+        if (handledHighlightId == targetId) return@LaunchedEffect
         val index = state.messages.indexOfFirst { it.id == targetId }
         if (index >= 0) {
+            handledHighlightId = targetId
             listState.animateScrollToItem(index)
             expandedIds = expandedIds + targetId
             vm.markAsRead(targetId)

@@ -2,11 +2,7 @@ package dev.skyone.eventpush.push
 
 import android.util.Log
 import dev.skyone.eventpush.EventPushApp
-import dev.skyone.eventpush.data.network.UpdateDeviceRequest
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.unifiedpush.android.connector.FailedReason
@@ -15,8 +11,6 @@ import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
 
 class EventPushService : PushService() {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     private val container
         get() = (applicationContext as EventPushApp).container
 
@@ -39,36 +33,11 @@ class EventPushService : PushService() {
             return
         }
 
-        serviceScope.launch {
-            try {
-                val config = container.preferences.configFlow.first()
-                if (!config.isConfigured || config.endpoint == url) return@launch
-                if (pubKeySet == null) {
-                    Log.w(TAG, "Ignoring updated endpoint without encryption keys")
-                    return@launch
-                }
-                val result = container.apiClient.updateDevice(
-                    baseUrl = config.serverUrl,
-                    deviceId = config.deviceId,
-                    patch = UpdateDeviceRequest(
-                        endpoint = url,
-                        p256dh = pubKeySet.pubKey,
-                        auth = pubKeySet.auth,
-                    ),
-                )
-                if (result.isSuccess) {
-                    container.preferences.updateEndpoint(url)
-                } else {
-                    Log.w(TAG, "Failed to sync updated endpoint: ${result.exceptionOrNull()?.message}")
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Error syncing updated endpoint", e)
-            }
-        }
+        container.pushSyncManager.handleNewEndpoint(applicationContext, endpoint)
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
-        serviceScope.launch {
+        container.appScope.launch {
             try {
                 val config = container.preferences.configFlow.first()
                 if (!config.isConfigured) {
@@ -86,6 +55,8 @@ class EventPushService : PushService() {
                 if (!dispatched) {
                     Log.w(TAG, "Ignored push message with unsupported event type")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to process incoming push message", e)
             }
@@ -93,6 +64,7 @@ class EventPushService : PushService() {
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {
+        container.pushSyncManager.handleRegistrationFailed(applicationContext)
         val message = when (reason) {
             FailedReason.INTERNAL_ERROR -> "推送服务内部错误"
             FailedReason.NETWORK -> "网络连接失败"
@@ -105,11 +77,7 @@ class EventPushService : PushService() {
 
     override fun onUnregistered(instance: String) {
         Log.i(TAG, "Push instance unregistered: $instance")
-    }
-
-    override fun onDestroy() {
-        serviceScope.cancel()
-        super.onDestroy()
+        container.pushSyncManager.handleUnregistered(applicationContext)
     }
 
     companion object {
