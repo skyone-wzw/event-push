@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use axum::Json;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #include "data/prefs/AppPreferences.h"
 
 #include <QDir>

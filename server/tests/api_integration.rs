@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Path, State};
 use axum::routing::post;

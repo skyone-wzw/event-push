@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::app_error;
 use crate::crypto::{decode_auth, decode_identity_public_key, decode_p256dh};
 use crate::error::{AppErrorResultExt, AppErrorType, AppResult};

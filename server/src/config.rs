@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use anyhow::{Context, bail};
 use axum_client_ip::ClientIpSource;
 use std::env;

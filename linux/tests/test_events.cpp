@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #include "data/db/MessageRepository.h"
 #include "data/db/RetentionCleaner.h"
 #include "data/prefs/AppPreferences.h"

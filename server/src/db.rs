@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::error::{AppErrorOptionExt, AppErrorType, AppResult};
 use crate::models::{DeviceInfoResponse, RegisterDeviceRequest, UpdateDeviceRequest};
 use anyhow::Context;

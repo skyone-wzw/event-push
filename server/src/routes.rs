@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::app_error;
 use crate::auth::IngestAuth;
 use crate::config::Config;

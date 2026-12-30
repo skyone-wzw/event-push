@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package dev.skyone.eventpush.events
 
 import org.brotli.dec.BrotliInputStream

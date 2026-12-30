@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #include "AppContainer.h"
 #include "data/prefs/AppPreferences.h"
 #include "push/NotificationHelper.h"

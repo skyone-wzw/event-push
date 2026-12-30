@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 skyone-wzw
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::crypto::{
     WEB_PUSH_MAX_PAYLOAD_BYTES, build_web_push_request, decode_auth, decode_p256dh,
 };
