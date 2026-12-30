@@ -1,0 +1,38 @@
+Source: eventpush
+Section: net
+Priority: optional
+Maintainer: skyone-wzw <skyone@skyone.dev>
+Build-Depends:
+ debhelper-compat (= 13),
+ cmake (>= 3.24),
+ ninja-build,
+ pkgconf,
+ g++,
+ qt6-base-dev (>= 6.8),
+ qt6-declarative-dev (>= 6.8),
+ qt6-svg-dev (>= 6.8),
+ libkf6notifications-dev,
+ libkf6statusnotifieritem-dev,
+ libkf6dbusaddons-dev,
+ libkirigami-dev,
+ libssl-dev,
+ libbrotli-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/skyone-wzw/event-push
+Rules-Requires-Root: no
+
+Package: eventpush
+Architecture: any
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+ libqt6sql6-sqlite,
+ libqt6svg6,
+ qml6-module-org-kde-kirigami,
+ qml6-module-org-kde-desktop,
+ qml6-module-qtquick-window
+Description: End-to-end encrypted UnifiedPush notification client for KDE Plasma
+ EventPush is a notification client for internal services. Upstream services
+ submit JSON events to the EventPush gateway, which encrypts each payload
+ per device (RFC 8291) and delivers it via UnifiedPush to Android or Linux
+ desktop clients.

@@ -1,0 +1,6 @@
+/out/
+*.deb
+*.ddeb
+*.changes
+*.buildinfo
+*.log

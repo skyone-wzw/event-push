@@ -1,0 +1,22 @@
+#!/usr/bin/make -f
+
+export DH_VERBOSE = 1
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+CMAKE_EXTRA_ARGS :=
+ifneq ($(wildcard /opt/kunifiedpush),)
+CMAKE_EXTRA_ARGS += -DCMAKE_PREFIX_PATH=/opt/kunifiedpush
+endif
+
+%:
+	dh $@ --buildsystem=cmake+ninja
+
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_SKIP_INSTALL_RPATH=ON \
+		$(CMAKE_EXTRA_ARGS)
+
+override_dh_auto_test:
+	CTEST_OUTPUT_ON_FAILURE=1 dh_auto_test
