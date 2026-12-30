@@ -46,7 +46,7 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     QCoreApplication::setOrganizationDomain(QStringLiteral("skyone.dev"));
     QCoreApplication::setApplicationName(QStringLiteral("eventpush"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral(EVENTPUSH_VERSION));
     QGuiApplication::setDesktopFileName(QStringLiteral("dev.skyone.eventpush"));
     QGuiApplication::setWindowIcon(
         QIcon::fromTheme(QStringLiteral("dev.skyone.eventpush"),

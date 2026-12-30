@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(eventpush VERSION 0.1.0 LANGUAGES CXX)
+project(eventpush VERSION 1.0.0 LANGUAGES CXX)
+set(EVENTPUSH_VERSION "1.0.0-rc.1")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -103,6 +104,10 @@ qt_add_executable(eventpush
 
 target_include_directories(eventpush PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_definitions(eventpush PRIVATE
+    EVENTPUSH_VERSION="${EVENTPUSH_VERSION}"
 )
 
 target_link_libraries(eventpush PRIVATE
