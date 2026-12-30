@@ -169,10 +169,6 @@ pub struct DeviceInfoResponse {
 pub struct DeviceDeliveryResult {
     pub device_id: String,
     pub ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub status_code: Option<u16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]

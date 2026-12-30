@@ -21,6 +21,7 @@ impl Pusher {
         crate::init_rustls_crypto_provider();
         let client = Client::builder()
             .timeout(Duration::from_secs(timeout_secs))
+            .redirect(reqwest::redirect::Policy::none())
             .build()?;
         Ok(Self {
             client,
@@ -78,39 +79,36 @@ async fn deliver_to_device(
 ) -> DeviceDeliveryResult {
     let p256dh = match decode_p256dh(&device.p256dh) {
         Ok(k) => k,
-        Err(err) => {
+        Err(_) => {
             repo.record_push_result(&device.id, "invalid_key").await;
+            warn!(device_id = %device.id, "device push key is invalid");
             return DeviceDeliveryResult {
                 device_id: device.id.clone(),
                 ok: false,
-                status_code: None,
-                error: Some(err.client_message.unwrap_or_else(|| "invalid p256dh".into())),
             };
         }
     };
 
     let auth = match decode_auth(&device.auth) {
         Ok(a) => a,
-        Err(err) => {
+        Err(_) => {
             repo.record_push_result(&device.id, "invalid_key").await;
+            warn!(device_id = %device.id, "device push auth secret is invalid");
             return DeviceDeliveryResult {
                 device_id: device.id.clone(),
                 ok: false,
-                status_code: None,
-                error: Some(err.client_message.unwrap_or_else(|| "invalid auth".into())),
             };
         }
     };
 
     let http_req = match build_web_push_request(&device.endpoint, &p256dh, &auth, plaintext) {
         Ok(req) => req,
-        Err(err) => {
+        Err(_) => {
             repo.record_push_result(&device.id, "encrypt_error").await;
+            warn!(device_id = %device.id, "failed to encrypt push payload");
             return DeviceDeliveryResult {
                 device_id: device.id.clone(),
                 ok: false,
-                status_code: None,
-                error: Some(err.client_message.unwrap_or_else(|| "encrypt error".into())),
             };
         }
     };
@@ -127,11 +125,14 @@ async fn deliver_to_device(
         Ok(req) => req,
         Err(err) => {
             repo.record_push_result(&device.id, "invalid_request").await;
+            warn!(
+                device_id = %device.id,
+                error = %err.without_url(),
+                "failed to construct push request"
+            );
             return DeviceDeliveryResult {
                 device_id: device.id.clone(),
                 ok: false,
-                status_code: None,
-                error: Some(err.to_string()),
             };
         }
     };
@@ -145,8 +146,6 @@ async fn deliver_to_device(
                 DeviceDeliveryResult {
                     device_id: device.id.clone(),
                     ok: true,
-                    status_code: Some(status.as_u16()),
-                    error: None,
                 }
             } else {
                 let status_label = format!("http:{}", status.as_u16());
@@ -159,8 +158,6 @@ async fn deliver_to_device(
                 DeviceDeliveryResult {
                     device_id: device.id.clone(),
                     ok: false,
-                    status_code: Some(status.as_u16()),
-                    error: Some(format!("endpoint returned HTTP {}", status.as_u16())),
                 }
             }
         }
@@ -171,12 +168,15 @@ async fn deliver_to_device(
                 "network_error".to_string()
             };
             repo.record_push_result(&device.id, &reason).await;
-            warn!(device_id = %device.id, error = %err, "failed to push to endpoint");
+            warn!(
+                device_id = %device.id,
+                reason = %reason,
+                error = %err.without_url(),
+                "failed to push to endpoint"
+            );
             DeviceDeliveryResult {
                 device_id: device.id.clone(),
                 ok: false,
-                status_code: None,
-                error: Some(err.to_string()),
             }
         }
     }

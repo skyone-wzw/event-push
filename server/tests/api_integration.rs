@@ -1143,3 +1143,103 @@ async fn gateway_passes_unknown_type_verbatim_and_rejects_invalid_or_oversized_e
     assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(captured.lock().unwrap().len(), count_before_140k);
 }
+
+#[tokio::test]
+async fn push_disables_redirects_and_sanitizes_failure_responses() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let (app, repo, sender_tokens) = setup_app().await;
+    let ingest_token = create_sender_token(&sender_tokens, "redirect-test", None, None).await;
+
+    let target_hits = Arc::new(AtomicUsize::new(0));
+    let target_hits_clone = Arc::clone(&target_hits);
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    let mock_base = format!("http://{mock_addr}");
+    let redirect_target = format!("{mock_base}/target");
+
+    let mock_router = Router::new()
+        .route(
+            "/redirect",
+            post(move || {
+                let loc = redirect_target.clone();
+                async move {
+                    (
+                        StatusCode::FOUND,
+                        [(header::LOCATION, loc)],
+                        Body::empty(),
+                    )
+                }
+            }),
+        )
+        .route(
+            "/target",
+            post(move || {
+                let hits = Arc::clone(&target_hits_clone);
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    StatusCode::OK
+                }
+            }),
+        )
+        .route("/fail", post(|| async { StatusCode::INTERNAL_SERVER_ERROR }));
+
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, mock_router).await;
+    });
+
+    // Reserve and drop a listener to produce a guaranteed connection-refused error.
+    let closed_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed_addr = closed_listener.local_addr().unwrap();
+    drop(closed_listener);
+
+    let k1 = generate_device_keys();
+    let k2 = generate_device_keys();
+    let k3 = generate_device_keys();
+    let _id1 = register_device_helper(&app, &repo, "redir", &format!("{mock_base}/redirect"), &k1).await;
+    let _id2 = register_device_helper(&app, &repo, "fail500", &format!("{mock_base}/fail"), &k2).await;
+    let _id3 = register_device_helper(
+        &app,
+        &repo,
+        "connref",
+        &format!("http://{closed_addr}/secret-endpoint-token-xyz"),
+        &k3,
+    )
+    .await;
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "type": 1, "payload": { "body": "ping" } }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let summary = json_body(res).await;
+    let raw_summary = summary.to_string();
+
+    assert_eq!(summary["total_devices"], 3);
+    assert_eq!(summary["succeeded"], 0);
+    assert_eq!(summary["failed"], 3);
+    assert_eq!(target_hits.load(Ordering::SeqCst), 0);
+    assert!(!raw_summary.contains("secret-endpoint-token-xyz"));
+    assert!(!raw_summary.contains("http://"));
+
+    let results = summary["results"].as_array().expect("results array");
+    assert_eq!(results.len(), 3);
+    for entry in results {
+        let obj = entry.as_object().expect("result object");
+        assert_eq!(obj.len(), 2, "unexpected fields in result: {entry}");
+        assert!(obj.contains_key("device_id"));
+        assert_eq!(obj.get("ok"), Some(&Value::Bool(false)));
+    }
+}
