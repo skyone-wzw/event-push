@@ -1,4 +1,5 @@
 .idea/
+.local/
 
 # Rust server
 server/target/
