@@ -13,7 +13,8 @@ pub struct DeviceRecord {
     pub id: String,
     pub name: String,
     pub endpoint: String,
-    pub aes_key_b64: String,
+    pub p256dh: String,
+    pub auth: String,
     pub distributor: Option<String>,
     pub enabled: i64,
     pub created_at: i64,
@@ -94,14 +95,15 @@ impl DeviceRepository {
 
         sqlx::query(
             r#"
-            INSERT INTO devices (id, name, endpoint, aes_key_b64, distributor, enabled, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+            INSERT INTO devices (id, name, endpoint, p256dh, auth, distributor, enabled, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
             "#,
         )
         .bind(&id)
         .bind(&req.name)
         .bind(&req.endpoint)
-        .bind(&req.aes_key)
+        .bind(&req.p256dh)
+        .bind(&req.auth)
         .bind(&req.distributor)
         .bind(now)
         .bind(now)
@@ -114,7 +116,7 @@ impl DeviceRepository {
     pub async fn get_by_id(&self, id: &str) -> AppResult<DeviceRecord> {
         let record = sqlx::query_as::<_, DeviceRecord>(
             r#"
-            SELECT id, name, endpoint, aes_key_b64, distributor, enabled, created_at, updated_at, last_push_at, last_push_status
+            SELECT id, name, endpoint, p256dh, auth, distributor, enabled, created_at, updated_at, last_push_at, last_push_status
             FROM devices
             WHERE id = ?
             "#,
@@ -129,7 +131,7 @@ impl DeviceRepository {
     pub async fn list_enabled(&self) -> AppResult<Vec<DeviceRecord>> {
         let records = sqlx::query_as::<_, DeviceRecord>(
             r#"
-            SELECT id, name, endpoint, aes_key_b64, distributor, enabled, created_at, updated_at, last_push_at, last_push_status
+            SELECT id, name, endpoint, p256dh, auth, distributor, enabled, created_at, updated_at, last_push_at, last_push_status
             FROM devices
             WHERE enabled = 1
             ORDER BY created_at ASC
@@ -147,7 +149,8 @@ impl DeviceRepository {
 
         let name = patch.name.as_deref().unwrap_or(&existing.name);
         let endpoint = patch.endpoint.as_deref().unwrap_or(&existing.endpoint);
-        let aes_key_b64 = patch.aes_key.as_deref().unwrap_or(&existing.aes_key_b64);
+        let p256dh = patch.p256dh.as_deref().unwrap_or(&existing.p256dh);
+        let auth = patch.auth.as_deref().unwrap_or(&existing.auth);
         let distributor = match &patch.distributor {
             Some(v) if v.is_empty() => None,
             Some(v) => Some(v.as_str()),
@@ -161,13 +164,14 @@ impl DeviceRepository {
         sqlx::query(
             r#"
             UPDATE devices
-            SET name = ?, endpoint = ?, aes_key_b64 = ?, distributor = ?, enabled = ?, updated_at = ?
+            SET name = ?, endpoint = ?, p256dh = ?, auth = ?, distributor = ?, enabled = ?, updated_at = ?
             WHERE id = ?
             "#,
         )
         .bind(name)
         .bind(endpoint)
-        .bind(aes_key_b64)
+        .bind(p256dh)
+        .bind(auth)
         .bind(distributor)
         .bind(enabled)
         .bind(now)

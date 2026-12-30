@@ -28,8 +28,8 @@ sequenceDiagram
     S->>G: POST /api/v1/events<br/>INGEST_TOKEN 和事件 JSON
     G->>G: 鉴权、校验事件<br/>查询已启用的设备
     Note over G,P: 网关并发投递，以下以一台设备为例
-    G->>G: 用设备密钥和随机 Nonce<br/>进行 AES-256-GCM 加密
-    G->>P: 向设备端点 POST<br/>Base64 编码的密文
+    G->>G: 用设备公钥和 auth 按 RFC 8291<br/>（aes128gcm）加密
+    G->>P: 向设备端点 POST<br/>二进制密文（Content-Encoding: aes128gcm）
     par 网关统计投递结果
         P-->>G: 返回 HTTP 状态码
         G->>G: 记录并汇总各设备的结果
@@ -37,7 +37,7 @@ sequenceDiagram
     and 客户端接收消息
         P->>D: 推送密文
         D->>C: 转交密文
-        C->>C: 解密并解析事件<br/>在本地去重保存
+        C->>C: 解密并校验认证标签<br/>解析事件并在本地去重保存
         C->>C: 按提醒设置显示新消息通知
     end
 ```
@@ -99,9 +99,9 @@ docker compose logs -f event-push-server
 | :--- | :--- | :--- | :--- |
 | `GET` | `/health` | 无 | 健康检查 |
 | `GET` | `/api/v1/client/auth/verify` | `Bearer CLIENT_TOKEN` | 验证客户端令牌 |
-| `POST` | `/api/v1/client/devices` | `Bearer CLIENT_TOKEN` | 注册设备（`name`, `endpoint`, `aes_key`, `distributor?`） |
+| `POST` | `/api/v1/client/devices` | `Bearer CLIENT_TOKEN` | 注册设备（`name`, `endpoint`, `p256dh`, `auth`, `distributor?`） |
 | `GET` | `/api/v1/client/devices/{id}` | `Bearer CLIENT_TOKEN` | 查询设备信息 |
-| `PATCH` | `/api/v1/client/devices/{id}` | `Bearer CLIENT_TOKEN` | 更新设备（`enabled`, `endpoint`, `name`, `aes_key`, `distributor`） |
+| `PATCH` | `/api/v1/client/devices/{id}` | `Bearer CLIENT_TOKEN` | 更新设备（`enabled`, `endpoint`, `name`, `p256dh` + `auth`, `distributor`） |
 | `DELETE` | `/api/v1/client/devices/{id}` | `Bearer CLIENT_TOKEN` | 注销并删除设备 |
 | `POST` | `/api/v1/events` | `Bearer INGEST_TOKEN` | 提交事件并广播至所有启用设备 |
 

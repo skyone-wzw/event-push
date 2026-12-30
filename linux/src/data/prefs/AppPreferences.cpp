@@ -9,7 +9,9 @@ constexpr auto kDeviceId = "device_id";
 constexpr auto kDeviceName = "device_name";
 constexpr auto kDistributor = "distributor";
 constexpr auto kEndpoint = "endpoint";
-constexpr auto kAesKeyB64 = "aes_key_b64";
+constexpr auto kWebPushP256dh = "webpush_p256dh";
+constexpr auto kWebPushPrivateKey = "webpush_private_key";
+constexpr auto kWebPushAuth = "webpush_auth";
 constexpr auto kMasterPushEnabled = "master_push_enabled";
 constexpr auto kRetentionDays = "retention_days";
 constexpr auto kMinimizeToTray = "minimize_to_tray";
@@ -45,7 +47,9 @@ AppConfig AppPreferences::config() const
     cfg.deviceName = m_settings.value(kDeviceName).toString();
     cfg.distributor = m_settings.value(kDistributor).toString();
     cfg.endpoint = m_settings.value(kEndpoint).toString();
-    cfg.aesKeyB64 = m_settings.value(kAesKeyB64).toString();
+    cfg.p256dh = m_settings.value(kWebPushP256dh).toString();
+    cfg.privateKey = m_settings.value(kWebPushPrivateKey).toString();
+    cfg.auth = m_settings.value(kWebPushAuth).toString();
     cfg.masterPushEnabled = m_settings.value(kMasterPushEnabled, true).toBool();
     cfg.retentionDays = m_settings.value(kRetentionDays, AppConfig::kDefaultRetentionDays).toInt();
     cfg.minimizeToTray = m_settings.value(kMinimizeToTray, true).toBool();
@@ -63,7 +67,9 @@ void AppPreferences::saveRegistration(const QString &serverUrl,
                                       const QString &deviceName,
                                       const QString &distributor,
                                       const QString &endpoint,
-                                      const QString &aesKeyB64,
+                                      const QString &p256dh,
+                                      const QString &privateKey,
+                                      const QString &auth,
                                       bool enabled)
 {
     m_settings.setValue(kServerUrl, serverUrl);
@@ -72,7 +78,9 @@ void AppPreferences::saveRegistration(const QString &serverUrl,
     m_settings.setValue(kDeviceName, deviceName);
     m_settings.setValue(kDistributor, distributor);
     m_settings.setValue(kEndpoint, endpoint);
-    m_settings.setValue(kAesKeyB64, aesKeyB64);
+    m_settings.setValue(kWebPushP256dh, p256dh);
+    m_settings.setValue(kWebPushPrivateKey, privateKey);
+    m_settings.setValue(kWebPushAuth, auth);
     m_settings.setValue(kMasterPushEnabled, enabled);
     m_settings.sync();
     Q_EMIT configChanged();
@@ -137,7 +145,9 @@ void AppPreferences::clearRegistration()
     m_settings.remove(kDeviceName);
     m_settings.remove(kDistributor);
     m_settings.remove(kEndpoint);
-    m_settings.remove(kAesKeyB64);
+    m_settings.remove(kWebPushP256dh);
+    m_settings.remove(kWebPushPrivateKey);
+    m_settings.remove(kWebPushAuth);
     m_settings.setValue(kMasterPushEnabled, true);
     m_settings.sync();
     Q_EMIT configChanged();

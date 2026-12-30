@@ -25,7 +25,8 @@ data class AuthVerifyResponse(
 data class RegisterDeviceRequest(
     val name: String,
     val endpoint: String,
-    @SerialName("aes_key") val aesKey: String,
+    val p256dh: String,
+    val auth: String,
     val distributor: String? = null,
 )
 
@@ -39,7 +40,8 @@ data class RegisterDeviceResponse(
 data class UpdateDeviceRequest(
     val name: String? = null,
     val endpoint: String? = null,
-    @SerialName("aes_key") val aesKey: String? = null,
+    val p256dh: String? = null,
+    val auth: String? = null,
     val distributor: String? = null,
     val enabled: Boolean? = null,
 )

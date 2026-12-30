@@ -22,7 +22,9 @@ struct AppConfig {
     QString deviceName;
     QString distributor;
     QString endpoint;
-    QString aesKeyB64;
+    QString p256dh;
+    QString privateKey;
+    QString auth;
     bool masterPushEnabled = true;
     int retentionDays = kDefaultRetentionDays;
     bool minimizeToTray = true;
@@ -32,7 +34,10 @@ struct AppConfig {
         return !serverUrl.trimmed().isEmpty()
             && !clientToken.trimmed().isEmpty()
             && !deviceId.trimmed().isEmpty()
-            && !aesKeyB64.trimmed().isEmpty();
+            && !endpoint.trimmed().isEmpty()
+            && !p256dh.trimmed().isEmpty()
+            && !privateKey.trimmed().isEmpty()
+            && !auth.trimmed().isEmpty();
     }
 };
 
@@ -52,7 +57,9 @@ public:
                           const QString &deviceName,
                           const QString &distributor,
                           const QString &endpoint,
-                          const QString &aesKeyB64,
+                          const QString &p256dh,
+                          const QString &privateKey,
+                          const QString &auth,
                           bool enabled);
     void updateEndpoint(const QString &endpoint);
     void setMasterPushEnabled(bool enabled);

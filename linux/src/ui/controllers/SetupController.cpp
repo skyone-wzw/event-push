@@ -1,7 +1,7 @@
 #include "ui/controllers/SetupController.h"
 
 #include "AppContainer.h"
-#include "crypto/AesGcmCrypto.h"
+#include "crypto/WebPushCrypto.h"
 #include "data/network/GatewayApiClient.h"
 #include "data/prefs/AppPreferences.h"
 #include "push/UnifiedPushManager.h"
@@ -141,24 +141,26 @@ void SetupController::registerDevice()
                 return;
             }
 
-            const QString aesKeyB64 = AesGcmCrypto::generateKeyBase64();
-            if (aesKeyB64.isEmpty()) {
+            const auto keySetOpt = WebPushCrypto::generateKeySet();
+            if (!keySetOpt.has_value()) {
                 setLoading(false);
-                setError(QStringLiteral("生成加密密钥失败"));
+                setError(QStringLiteral("推送通道初始化失败，请重试"));
                 return;
             }
+            const WebPushKeySet keySet = *keySetOpt;
 
             RegisterDeviceRequest req;
             req.name = name;
             req.endpoint = regResult.endpoint;
-            req.aesKey = aesKeyB64;
+            req.p256dh = keySet.publicKeyB64Url;
+            req.auth = keySet.authSecretB64Url;
             req.distributor = regResult.distributor;
 
             m_container->apiClient->registerDevice(
                 serverUrl,
                 token,
                 req,
-                [this, serverUrl, token, name, regResult, aesKeyB64](
+                [this, serverUrl, token, name, regResult, keySet](
                     ApiResult<RegisterDeviceResponse> apiResp) {
                     if (!apiResp.ok) {
                         setLoading(false);
@@ -174,7 +176,9 @@ void SetupController::registerDevice()
                         name,
                         regResult.distributor,
                         regResult.endpoint,
-                        aesKeyB64,
+                        keySet.publicKeyB64Url,
+                        keySet.privateKeyB64Url,
+                        keySet.authSecretB64Url,
                         apiResp.value.enabled);
 
                     m_step = Auth;

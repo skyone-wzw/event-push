@@ -1,4 +1,6 @@
-use crate::crypto::{decode_aes_key, encrypt_payload};
+use crate::crypto::{
+    WEB_PUSH_MAX_PAYLOAD_BYTES, build_web_push_request, decode_auth, decode_p256dh,
+};
 use crate::db::{DeviceRecord, DeviceRepository};
 use crate::error::{AppErrorResultExt, AppErrorType, AppResult};
 use crate::models::{BroadcastResponse, DeviceDeliveryResult, EventEnvelope};
@@ -6,8 +8,6 @@ use futures::stream::{self, StreamExt};
 use reqwest::Client;
 use std::time::Duration;
 use tracing::{info, warn};
-
-const NTFY_TEXT_LIMIT_BYTES: usize = 4096;
 
 #[derive(Clone)]
 pub struct Pusher {
@@ -76,7 +76,7 @@ async fn deliver_to_device(
     device: &DeviceRecord,
     plaintext: &[u8],
 ) -> DeviceDeliveryResult {
-    let key = match decode_aes_key(&device.aes_key_b64) {
+    let p256dh = match decode_p256dh(&device.p256dh) {
         Ok(k) => k,
         Err(err) => {
             repo.record_push_result(&device.id, "invalid_key").await;
@@ -84,13 +84,26 @@ async fn deliver_to_device(
                 device_id: device.id.clone(),
                 ok: false,
                 status_code: None,
-                error: Some(err.client_message.unwrap_or_else(|| "invalid key".into())),
+                error: Some(err.client_message.unwrap_or_else(|| "invalid p256dh".into())),
             };
         }
     };
 
-    let wire_body = match encrypt_payload(plaintext, &key) {
-        Ok(body) => body,
+    let auth = match decode_auth(&device.auth) {
+        Ok(a) => a,
+        Err(err) => {
+            repo.record_push_result(&device.id, "invalid_key").await;
+            return DeviceDeliveryResult {
+                device_id: device.id.clone(),
+                ok: false,
+                status_code: None,
+                error: Some(err.client_message.unwrap_or_else(|| "invalid auth".into())),
+            };
+        }
+    };
+
+    let http_req = match build_web_push_request(&device.endpoint, &p256dh, &auth, plaintext) {
+        Ok(req) => req,
         Err(err) => {
             repo.record_push_result(&device.id, "encrypt_error").await;
             return DeviceDeliveryResult {
@@ -102,21 +115,28 @@ async fn deliver_to_device(
         }
     };
 
-    if wire_body.len() > NTFY_TEXT_LIMIT_BYTES {
+    if http_req.body().len() > WEB_PUSH_MAX_PAYLOAD_BYTES {
         warn!(
             device_id = %device.id,
-            size_bytes = wire_body.len(),
+            size_bytes = http_req.body().len(),
             "encrypted payload exceeds 4096 bytes"
         );
     }
 
-    match client
-        .post(&device.endpoint)
-        .header(http::header::CONTENT_TYPE, "text/plain; charset=utf-8")
-        .body(wire_body)
-        .send()
-        .await
-    {
+    let request = match reqwest::Request::try_from(http_req) {
+        Ok(req) => req,
+        Err(err) => {
+            repo.record_push_result(&device.id, "invalid_request").await;
+            return DeviceDeliveryResult {
+                device_id: device.id.clone(),
+                ok: false,
+                status_code: None,
+                error: Some(err.to_string()),
+            };
+        }
+    };
+
+    match client.execute(request).await {
         Ok(response) => {
             let status = response.status();
             if status.is_success() {

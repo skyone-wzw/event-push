@@ -1,5 +1,5 @@
 use crate::app_error;
-use crate::crypto::decode_aes_key;
+use crate::crypto::{decode_auth, decode_p256dh};
 use crate::error::{AppErrorResultExt, AppErrorType, AppResult};
 use chrono::Utc;
 use reqwest::Url;
@@ -202,7 +202,8 @@ pub struct AuthVerifyResponse {
 pub struct RegisterDeviceRequest {
     pub name: String,
     pub endpoint: String,
-    pub aes_key: String,
+    pub p256dh: String,
+    pub auth: String,
     pub distributor: Option<String>,
 }
 
@@ -216,8 +217,10 @@ impl RegisterDeviceRequest {
             ));
         }
         self.endpoint = validate_endpoint_url(&self.endpoint)?;
-        self.aes_key = self.aes_key.trim().to_string();
-        decode_aes_key(&self.aes_key)?;
+        self.p256dh = self.p256dh.trim().to_string();
+        decode_p256dh(&self.p256dh)?;
+        self.auth = self.auth.trim().to_string();
+        decode_auth(&self.auth)?;
         self.distributor = self
             .distributor
             .as_ref()
@@ -237,7 +240,8 @@ pub struct RegisterDeviceResponse {
 pub struct UpdateDeviceRequest {
     pub name: Option<String>,
     pub endpoint: Option<String>,
-    pub aes_key: Option<String>,
+    pub p256dh: Option<String>,
+    pub auth: Option<String>,
     pub distributor: Option<String>,
     pub enabled: Option<bool>,
 }
@@ -257,10 +261,21 @@ impl UpdateDeviceRequest {
         if let Some(endpoint) = &mut self.endpoint {
             *endpoint = validate_endpoint_url(endpoint)?;
         }
-        if let Some(aes_key) = &mut self.aes_key {
-            let trimmed = aes_key.trim();
-            decode_aes_key(trimmed)?;
-            *aes_key = trimmed.to_string();
+        if self.p256dh.is_some() != self.auth.is_some() {
+            return Err(app_error!(
+                AppErrorType::Validation,
+                "p256dh and auth must be provided together"
+            ));
+        }
+        if let Some(p256dh) = &mut self.p256dh {
+            let trimmed = p256dh.trim();
+            decode_p256dh(trimmed)?;
+            *p256dh = trimmed.to_string();
+        }
+        if let Some(auth) = &mut self.auth {
+            let trimmed = auth.trim();
+            decode_auth(trimmed)?;
+            *auth = trimmed.to_string();
         }
         if let Some(distributor) = &mut self.distributor {
             *distributor = distributor.trim().to_string();

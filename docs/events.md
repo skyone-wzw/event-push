@@ -95,10 +95,18 @@ curl -X POST http://127.0.0.1:8080/api/v1/events \
 
 ## 传输加密格式
 
-- 算法：`AES-256-GCM`（32 字节密钥、12 字节随机 Nonce、16 字节 Tag，无 AAD）
-- 客户端随机生成密钥，经 Base64 编码后提交给网关
-- 网关每次向设备推送时生成独立的 Nonce，将以下字节序列按标准 Base64 编码后作为 UTF-8 纯文本发送（`Content-Type: text/plain; charset=utf-8`）
+- 标准：[RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)（Message Encryption for Web Push）与 [RFC 8188](https://www.rfc-editor.org/rfc/rfc8188)（`aes128gcm`）
+- 密钥格式：客户端生成 NIST P-256 密钥对与 16 字节随机认证密钥 `auth`，将以下字段以无填充 Base64URL 编码提交给网关（`PATCH` 更新时必须成对提供）：
+  - `p256dh`：65 字节未压缩 P-256 公钥（首字节 `0x04`）
+  - `auth`：16 字节认证密钥
+- 推送请求：网关每次投递时生成临时 P-256 密钥对和随机 16 字节 `salt`，按 `POST` 发送原始二进制密文及以下 HTTP 请求头：
+  - `Content-Type: application/octet-stream`
+  - `Content-Encoding: aes128gcm`
+  - `TTL: 43200`
+- 密文二进制结构（协议开销 103 字节；标准上限 4096 字节密文，对应明文上限 3993 字节）：
 
 ```text
-Nonce (12 bytes) || Ciphertext || Tag (16 bytes)
+Salt (16 bytes) || Record Size (4 bytes) || Key ID Len (1 byte = 65) || Ephemeral PubKey (65 bytes) || AES-128-GCM(Payload || 0x02) || Tag (16 bytes)
 ```
+
+- 解密校验：客户端拒绝未加密或认证校验失败的推送消息。

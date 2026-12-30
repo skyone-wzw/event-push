@@ -6,7 +6,6 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.skyone.eventpush.AppContainer
-import dev.skyone.eventpush.crypto.AesGcmCrypto
 import dev.skyone.eventpush.data.network.GatewayApiClient
 import dev.skyone.eventpush.data.network.RegisterDeviceRequest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -148,21 +147,21 @@ class SetupViewModel(
                     return@launch
                 }
 
-                val endpoint = endpointResult.getOrElse { error ->
+                val registeredEndpoint = endpointResult.getOrElse { error ->
                     _uiState.update {
                         it.copy(isLoading = false, errorMessage = error.message ?: "注册失败")
                     }
                     return@launch
                 }
 
-                val aesKeyB64 = AesGcmCrypto.generateKeyBase64()
                 val response = container.apiClient.registerDevice(
                     baseUrl = state.serverUrl,
                     token = state.token.trim(),
                     body = RegisterDeviceRequest(
                         name = deviceName,
-                        endpoint = endpoint,
-                        aesKey = aesKeyB64,
+                        endpoint = registeredEndpoint.url,
+                        p256dh = registeredEndpoint.p256dh,
+                        auth = registeredEndpoint.auth,
                         distributor = distributor,
                     ),
                 )
@@ -175,8 +174,7 @@ class SetupViewModel(
                             deviceId = registered.deviceId,
                             deviceName = deviceName,
                             distributor = distributor,
-                            endpoint = endpoint,
-                            aesKeyB64 = aesKeyB64,
+                            endpoint = registeredEndpoint.url,
                             enabled = registered.enabled,
                         )
                         _uiState.update { it.copy(isLoading = false, errorMessage = null) }

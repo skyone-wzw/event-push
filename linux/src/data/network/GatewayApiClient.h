@@ -38,7 +38,8 @@ struct AuthVerifyResponse {
 struct RegisterDeviceRequest {
     QString name;
     QString endpoint;
-    QString aesKey;
+    QString p256dh;
+    QString auth;
     std::optional<QString> distributor;
 };
 
@@ -50,7 +51,8 @@ struct RegisterDeviceResponse {
 struct UpdateDeviceRequest {
     std::optional<QString> name;
     std::optional<QString> endpoint;
-    std::optional<QString> aesKey;
+    std::optional<QString> p256dh;
+    std::optional<QString> auth;
     std::optional<QString> distributor;
     std::optional<bool> enabled;
 };

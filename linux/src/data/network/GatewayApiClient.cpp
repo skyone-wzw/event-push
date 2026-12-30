@@ -136,7 +136,8 @@ void GatewayApiClient::registerDevice(
     QJsonObject json;
     json.insert(QStringLiteral("name"), body.name);
     json.insert(QStringLiteral("endpoint"), body.endpoint);
-    json.insert(QStringLiteral("aes_key"), body.aesKey);
+    json.insert(QStringLiteral("p256dh"), body.p256dh);
+    json.insert(QStringLiteral("auth"), body.auth);
     if (body.distributor.has_value() && !body.distributor->isEmpty()) {
         json.insert(QStringLiteral("distributor"), *body.distributor);
     }
@@ -224,8 +225,11 @@ void GatewayApiClient::updateDevice(const QString &baseUrl,
     if (patch.endpoint.has_value()) {
         json.insert(QStringLiteral("endpoint"), *patch.endpoint);
     }
-    if (patch.aesKey.has_value()) {
-        json.insert(QStringLiteral("aes_key"), *patch.aesKey);
+    if (patch.p256dh.has_value()) {
+        json.insert(QStringLiteral("p256dh"), *patch.p256dh);
+    }
+    if (patch.auth.has_value()) {
+        json.insert(QStringLiteral("auth"), *patch.auth);
     }
     if (patch.distributor.has_value()) {
         json.insert(QStringLiteral("distributor"), *patch.distributor);

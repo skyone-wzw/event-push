@@ -1,6 +1,6 @@
 #include "push/UnifiedPushManager.h"
 
-#include "crypto/AesGcmCrypto.h"
+#include "crypto/WebPushCrypto.h"
 #include "data/network/GatewayApiClient.h"
 #include "data/prefs/AppPreferences.h"
 #include "events/EventEnvelope.h"
@@ -58,8 +58,9 @@ UnifiedPushManager::UnifiedPushManager(AppPreferences *preferences,
     , m_connector(new KUnifiedPush::Connector(QString::fromLatin1(kServiceName), this))
 {
     // IMPORTANT: Do NOT call contentEncryptionPublicKey() or contentEncryptionAuthSecret().
-    // EventPush handles end-to-end AES-256-GCM encryption at the application layer so we
-    // must receive raw Base64 ciphertext payloads unchanged from kunifiedpush-distributor.
+    // KUnifiedPush::Connector::messageReceived() silently falls back to emitting raw bytes
+    // when decryption fails, without exposing whether decryption succeeded. EventPush performs
+    // RFC 8291 decryption directly via WebPushCrypto so unencrypted/invalid messages are rejected.
     m_registrationTimer.setSingleShot(true);
     connect(&m_registrationTimer, &QTimer::timeout, this, [this]() {
         completePendingFailure(QStringLiteral("获取推送通道超时，请重试"));
@@ -242,12 +243,14 @@ void UnifiedPushManager::handleMessageReceived(const QByteArray &rawMessage)
         return;
     }
 
-    const CryptoResult decrypted = AesGcmCrypto::decrypt(rawMessage, cfg.aesKeyB64);
+    const WebPushKeySet keys{cfg.p256dh, cfg.privateKey, cfg.auth};
+    const CryptoResult decrypted = WebPushCrypto::decrypt(rawMessage, keys);
     if (!decrypted.ok) {
         qWarning("Failed to decrypt push message: %s", qPrintable(decrypted.error));
         return;
     }
 
+    // Decryption layer outputs opaque bytes; payload decoding stays decoupled.
     QString error;
     const auto envelopeOpt = EventJson::decodeEnvelope(decrypted.data, &error);
     if (!envelopeOpt.has_value()) {

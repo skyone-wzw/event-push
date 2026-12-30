@@ -2,7 +2,6 @@ package dev.skyone.eventpush.push
 
 import android.util.Log
 import dev.skyone.eventpush.EventPushApp
-import dev.skyone.eventpush.crypto.AesGcmCrypto
 import dev.skyone.eventpush.data.network.UpdateDeviceRequest
 import dev.skyone.eventpush.events.EventJson
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +23,20 @@ class EventPushService : PushService() {
 
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
         val url = endpoint.url
-        if (container.registrationCoordinator.completeEndpoint(url)) {
+        val pubKeySet = endpoint.pubKeySet
+
+        if (container.registrationCoordinator.hasPending()) {
+            if (pubKeySet == null) {
+                container.registrationCoordinator.fail("推送通道初始化失败，请重试")
+            } else {
+                container.registrationCoordinator.completeEndpoint(
+                    RegisteredEndpoint(
+                        url = url,
+                        p256dh = pubKeySet.pubKey,
+                        auth = pubKeySet.auth,
+                    ),
+                )
+            }
             return
         }
 
@@ -32,11 +44,19 @@ class EventPushService : PushService() {
             try {
                 val config = container.preferences.configFlow.first()
                 if (!config.isConfigured || config.endpoint == url) return@launch
+                if (pubKeySet == null) {
+                    Log.w(TAG, "Ignoring updated endpoint without encryption keys")
+                    return@launch
+                }
                 val result = container.apiClient.updateDevice(
                     baseUrl = config.serverUrl,
                     token = config.clientToken,
                     deviceId = config.deviceId,
-                    patch = UpdateDeviceRequest(endpoint = url),
+                    patch = UpdateDeviceRequest(
+                        endpoint = url,
+                        p256dh = pubKeySet.pubKey,
+                        auth = pubKeySet.auth,
+                    ),
                 )
                 if (result.isSuccess) {
                     container.preferences.updateEndpoint(url)
@@ -58,7 +78,13 @@ class EventPushService : PushService() {
                     return@launch
                 }
 
-                val plaintext = AesGcmCrypto.decrypt(message.content, config.aesKeyB64)
+                if (!message.decrypted) {
+                    Log.w(TAG, "Rejected unencrypted or undecryptable push message")
+                    return@launch
+                }
+
+                // Decryption layer outputs opaque bytes; payload decoding stays decoupled.
+                val plaintext: ByteArray = message.content
                 val envelope = EventJson.decodeEnvelope(plaintext)
                 val handler = container.eventTypeRegistry.find(envelope.type)
                 if (handler == null) {

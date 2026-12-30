@@ -20,7 +20,6 @@ data class AppConfig(
     val deviceName: String = "",
     val distributor: String = "",
     val endpoint: String = "",
-    val aesKeyB64: String = "",
     val masterPushEnabled: Boolean = true,
     val retentionDays: Int = DEFAULT_RETENTION_DAYS,
 ) {
@@ -28,7 +27,7 @@ data class AppConfig(
         get() = serverUrl.isNotBlank() &&
             clientToken.isNotBlank() &&
             deviceId.isNotBlank() &&
-            aesKeyB64.isNotBlank()
+            endpoint.isNotBlank()
 
     companion object {
         const val DEFAULT_RETENTION_DAYS = 7
@@ -44,7 +43,6 @@ class AppPreferences(private val context: Context) {
         val DEVICE_NAME = stringPreferencesKey("device_name")
         val DISTRIBUTOR = stringPreferencesKey("distributor")
         val ENDPOINT = stringPreferencesKey("endpoint")
-        val AES_KEY_B64 = stringPreferencesKey("aes_key_b64")
         val MASTER_PUSH_ENABLED = booleanPreferencesKey("master_push_enabled")
         val RETENTION_DAYS = intPreferencesKey("retention_days")
 
@@ -60,7 +58,6 @@ class AppPreferences(private val context: Context) {
             deviceName = prefs[Keys.DEVICE_NAME].orEmpty(),
             distributor = prefs[Keys.DISTRIBUTOR].orEmpty(),
             endpoint = prefs[Keys.ENDPOINT].orEmpty(),
-            aesKeyB64 = prefs[Keys.AES_KEY_B64].orEmpty(),
             masterPushEnabled = prefs[Keys.MASTER_PUSH_ENABLED] ?: true,
             retentionDays = prefs[Keys.RETENTION_DAYS] ?: AppConfig.DEFAULT_RETENTION_DAYS,
         )
@@ -80,7 +77,6 @@ class AppPreferences(private val context: Context) {
         deviceName: String,
         distributor: String,
         endpoint: String,
-        aesKeyB64: String,
         enabled: Boolean,
     ) {
         context.dataStore.edit { prefs ->
@@ -90,7 +86,6 @@ class AppPreferences(private val context: Context) {
             prefs[Keys.DEVICE_NAME] = deviceName
             prefs[Keys.DISTRIBUTOR] = distributor
             prefs[Keys.ENDPOINT] = endpoint
-            prefs[Keys.AES_KEY_B64] = aesKeyB64
             prefs[Keys.MASTER_PUSH_ENABLED] = enabled
         }
     }
@@ -127,7 +122,6 @@ class AppPreferences(private val context: Context) {
             prefs.remove(Keys.DEVICE_NAME)
             prefs.remove(Keys.DISTRIBUTOR)
             prefs.remove(Keys.ENDPOINT)
-            prefs.remove(Keys.AES_KEY_B64)
             prefs[Keys.MASTER_PUSH_ENABLED] = true
         }
     }
