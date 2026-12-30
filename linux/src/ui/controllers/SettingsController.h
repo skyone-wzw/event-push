@@ -38,13 +38,14 @@ public:
     Q_INVOKABLE void toggleMasterPush(bool enabled);
     Q_INVOKABLE void setRetentionDays(int days);
     Q_INVOKABLE void setMinimizeToTray(bool enabled);
-    Q_INVOKABLE void unbind();
+    Q_INVOKABLE void unbind(bool forceLocal = false);
 
 Q_SIGNALS:
     void stateChanged();
     void isUpdatingSwitchChanged();
     void isUnbindingChanged();
     void feedbackMessage(const QString &message);
+    void unbindFailed(const QString &message);
     void unbound();
 
 private:

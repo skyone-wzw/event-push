@@ -62,12 +62,18 @@ ScrollView {
                     }
 
                     ComboBox {
+                        id: retentionCombo
                         Accessible.name: retentionLabel.text
                         model: settingsController.retentionOptions()
                         textRole: "label"
                         valueRole: "days"
-                        currentValue: settingsController.retentionDays
                         onActivated: settingsController.setRetentionDays(currentValue)
+
+                        Binding {
+                            target: retentionCombo
+                            property: "currentIndex"
+                            value: Math.max(0, retentionCombo.indexOfValue(settingsController.retentionDays))
+                        }
                     }
                 }
 
@@ -174,13 +180,65 @@ ScrollView {
                 flat: true
                 onClicked: {
                     unbindConfirmDialog.close()
-                    settingsController.unbind()
+                    settingsController.unbind(false)
                 }
                 contentItem: Label {
                     text: "解除绑定"
                     color: Kirigami.Theme.negativeTextColor
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: settingsController
+        function onUnbindFailed(message) {
+            unbindFailedDialog.errorText = message
+            unbindFailedDialog.open()
+        }
+    }
+
+    Dialog {
+        id: unbindFailedDialog
+        property string errorText: ""
+        title: "无法通知服务器解绑"
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(420, root.width - 2 * Theme.margin)
+
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: unbindFailedDialog.errorText + "\n\n若强制本地解绑，服务器可能仍保留该设备记录。"
+        }
+
+        footer: DialogButtonBox {
+            Button {
+                text: "取消"
+                flat: true
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            Button {
+                flat: true
+                onClicked: {
+                    unbindFailedDialog.close()
+                    settingsController.unbind(true)
+                }
+                contentItem: Label {
+                    text: "强制本地解绑"
+                    color: Kirigami.Theme.negativeTextColor
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+            Button {
+                text: "重试"
+                flat: true
+                onClicked: {
+                    unbindFailedDialog.close()
+                    settingsController.unbind(false)
                 }
             }
         }

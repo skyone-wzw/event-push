@@ -2,6 +2,8 @@
 #include "data/db/RetentionCleaner.h"
 #include "data/prefs/AppPreferences.h"
 
+#include <QFileDevice>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -91,6 +93,55 @@ private Q_SLOTS:
         const auto remaining = repo.listByType(1);
         QCOMPARE(remaining.size(), 1);
         QCOMPARE(remaining.at(0).id, QStringLiteral("new"));
+    }
+
+    void restrictsPreferencesAndDatabasePermissions()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        const QString cfgDir = dir.filePath(QStringLiteral("cfg"));
+        const QString cfgFile = cfgDir + QStringLiteral("/prefs.conf");
+        AppPreferences prefs(cfgFile);
+        prefs.saveRegistration(QStringLiteral("https://gw.example"),
+                               QStringLiteral("dev-1"),
+                               QStringLiteral("desktop"),
+                               QStringLiteral("dist"),
+                               QStringLiteral("https://push.example/ep"),
+                               QStringLiteral("p256dh"),
+                               QStringLiteral("priv"),
+                               QStringLiteral("auth"),
+                               QStringLiteral("idpub"),
+                               QStringLiteral("idpriv"),
+                               true);
+
+        const auto forbiddenGroupOther =
+            QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
+            | QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+
+        QCOMPARE(QFileInfo(cfgDir).permissions() & forbiddenGroupOther,
+                 QFileDevice::Permissions{});
+        QCOMPARE(QFileInfo(cfgFile).permissions() & (forbiddenGroupOther | QFileDevice::ExeOwner),
+                 QFileDevice::Permissions{});
+
+        const QString dbDir = dir.filePath(QStringLiteral("db"));
+        const QString dbFile = dbDir + QStringLiteral("/eventpush.db");
+        MessageRepository repo(dbFile);
+        QVERIFY(repo.isOpen());
+        repo.insertIgnore({QStringLiteral("p1"), 1, QStringLiteral("T"),
+                           QStringLiteral("B"), std::nullopt, QStringLiteral("{}"),
+                           1000, 1000, false});
+
+        QCOMPARE(QFileInfo(dbDir).permissions() & forbiddenGroupOther,
+                 QFileDevice::Permissions{});
+        for (const QString &suffix : {QString(), QStringLiteral("-wal"), QStringLiteral("-shm")}) {
+            const QString candidate = dbFile + suffix;
+            if (QFileInfo::exists(candidate)) {
+                QCOMPARE(QFileInfo(candidate).permissions()
+                             & (forbiddenGroupOther | QFileDevice::ExeOwner),
+                         QFileDevice::Permissions{});
+            }
+        }
     }
 };
 

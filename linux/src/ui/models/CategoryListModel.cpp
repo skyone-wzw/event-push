@@ -132,6 +132,33 @@ void CategoryListModel::reload()
         }
     }
 
+    bool sameStructure = (next.size() == m_items.size());
+    for (int i = 0; sameStructure && i < next.size(); ++i) {
+        if (next.at(i).typeId != m_items.at(i).typeId
+            || next.at(i).paneSource != m_items.at(i).paneSource) {
+            sameStructure = false;
+        }
+    }
+
+    if (sameStructure) {
+        for (int i = 0; i < next.size(); ++i) {
+            const CategoryItem &oldItem = m_items.at(i);
+            const CategoryItem &newItem = next.at(i);
+            if (oldItem.displayName != newItem.displayName
+                || oldItem.iconName != newItem.iconName
+                || oldItem.totalCount != newItem.totalCount
+                || oldItem.unreadCount != newItem.unreadCount
+                || oldItem.latestPreview != newItem.latestPreview
+                || oldItem.latestTimeText != newItem.latestTimeText
+                || oldItem.notifyEnabled != newItem.notifyEnabled) {
+                m_items[i] = newItem;
+                const QModelIndex idx = index(i);
+                Q_EMIT dataChanged(idx, idx);
+            }
+        }
+        return;
+    }
+
     beginResetModel();
     m_items = std::move(next);
     endResetModel();

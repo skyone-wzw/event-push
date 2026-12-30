@@ -13,6 +13,8 @@
 #include "push/UnifiedPushManager.h"
 
 #include <QDir>
+#include <QFile>
+#include <QFileDevice>
 #include <QStandardPaths>
 
 namespace EventPush {
@@ -24,6 +26,8 @@ AppContainer::AppContainer(QObject *parent)
 
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(dataDir);
+    QFile::setPermissions(dataDir,
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     const QString dbPath = dataDir + QStringLiteral("/eventpush.db");
     repository = new MessageRepository(dbPath, this);
 

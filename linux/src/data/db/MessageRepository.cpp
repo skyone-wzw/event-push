@@ -1,6 +1,8 @@
 #include "data/db/MessageRepository.h"
 
 #include <QDir>
+#include <QFile>
+#include <QFileDevice>
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QSqlError>
@@ -9,6 +11,31 @@
 #include <QVariant>
 
 namespace EventPush {
+namespace {
+
+void restrictDbPermissions(const QString &dbPath)
+{
+    if (dbPath == QStringLiteral(":memory:") || dbPath.isEmpty()) {
+        return;
+    }
+    const QFileInfo fi(dbPath);
+    const QString dirPath = fi.absolutePath();
+    QDir().mkpath(dirPath);
+    QFile::setPermissions(dirPath,
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    const QStringList candidates = {
+        dbPath,
+        dbPath + QStringLiteral("-wal"),
+        dbPath + QStringLiteral("-shm"),
+    };
+    for (const QString &path : candidates) {
+        if (QFile::exists(path)) {
+            QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        }
+    }
+}
+
+} // namespace
 
 MessageRepository::MessageRepository(const QString &dbPath, QObject *parent)
     : QObject(parent)
@@ -16,7 +43,10 @@ MessageRepository::MessageRepository(const QString &dbPath, QObject *parent)
 {
     if (dbPath != QStringLiteral(":memory:")) {
         const QFileInfo fi(dbPath);
-        QDir().mkpath(fi.absolutePath());
+        const QString dirPath = fi.absolutePath();
+        QDir().mkpath(dirPath);
+        QFile::setPermissions(
+            dirPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     }
 
     m_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
@@ -32,6 +62,8 @@ MessageRepository::MessageRepository(const QString &dbPath, QObject *parent)
         qWarning("Failed to initialize SQLite schema: %s",
                  qPrintable(m_db.lastError().text()));
     }
+
+    restrictDbPermissions(dbPath);
 }
 
 MessageRepository::~MessageRepository()

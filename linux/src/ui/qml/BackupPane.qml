@@ -13,6 +13,9 @@ ColumnLayout {
     required property var listModel
 
     property var expandedIds: ({})
+    property string handledHighlightId: ""
+
+    Component.onCompleted: Qt.callLater(applyHighlightIfPossible)
 
     function toggleExpanded(msgId) {
         var next = Object.assign({}, expandedIds)
@@ -29,8 +32,12 @@ ColumnLayout {
         if (appController.activeEventType !== root.typeId || targetId.length === 0) {
             return
         }
+        if (root.handledHighlightId === targetId) {
+            return
+        }
         var idx = root.listModel.indexOfId(targetId)
         if (idx >= 0) {
+            root.handledHighlightId = targetId
             var next = Object.assign({}, expandedIds)
             next[targetId] = true
             expandedIds = next
@@ -44,7 +51,10 @@ ColumnLayout {
 
     Connections {
         target: appController
-        function onHighlightMessageIdChanged() { root.applyHighlightIfPossible() }
+        function onHighlightMessageIdChanged() {
+            root.handledHighlightId = ""
+            root.applyHighlightIfPossible()
+        }
         function onActiveEventTypeChanged() { root.applyHighlightIfPossible() }
     }
 

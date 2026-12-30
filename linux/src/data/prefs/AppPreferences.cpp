@@ -1,5 +1,10 @@
 #include "data/prefs/AppPreferences.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileDevice>
+#include <QFileInfo>
+
 namespace EventPush {
 namespace {
 
@@ -17,6 +22,21 @@ constexpr auto kMasterPushEnabled = "master_push_enabled";
 constexpr auto kRetentionDays = "retention_days";
 constexpr auto kMinimizeToTray = "minimize_to_tray";
 
+void restrictConfigPermissions(const QString &filePath)
+{
+    if (filePath.isEmpty()) {
+        return;
+    }
+    const QFileInfo fi(filePath);
+    const QString dirPath = fi.absolutePath();
+    QDir().mkpath(dirPath);
+    QFile::setPermissions(dirPath,
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    if (QFile::exists(filePath)) {
+        QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    }
+}
+
 QString typeNotifyKey(int typeId)
 {
     return QStringLiteral("type_%1_notify_enabled").arg(typeId);
@@ -31,12 +51,14 @@ AppPreferences::AppPreferences(QObject *parent)
                  QStringLiteral("skyone.dev"),
                  QStringLiteral("eventpush"))
 {
+    restrictConfigPermissions(m_settings.fileName());
 }
 
 AppPreferences::AppPreferences(const QString &filePath, QObject *parent)
     : QObject(parent)
     , m_settings(filePath, QSettings::IniFormat)
 {
+    restrictConfigPermissions(m_settings.fileName());
 }
 
 AppConfig AppPreferences::config() const
@@ -87,6 +109,7 @@ void AppPreferences::saveRegistration(const QString &serverUrl,
     m_settings.setValue(kIdentityPrivateKey, identityPrivateKey);
     m_settings.setValue(kMasterPushEnabled, enabled);
     m_settings.sync();
+    restrictConfigPermissions(m_settings.fileName());
     Q_EMIT configChanged();
 }
 
@@ -97,6 +120,7 @@ void AppPreferences::updateEndpoint(const QString &endpoint)
     }
     m_settings.setValue(kEndpoint, endpoint);
     m_settings.sync();
+    restrictConfigPermissions(m_settings.fileName());
     Q_EMIT configChanged();
 }
 
@@ -107,6 +131,7 @@ void AppPreferences::setMasterPushEnabled(bool enabled)
     }
     m_settings.setValue(kMasterPushEnabled, enabled);
     m_settings.sync();
+    restrictConfigPermissions(m_settings.fileName());
     Q_EMIT configChanged();
 }
 
@@ -117,6 +142,7 @@ void AppPreferences::setRetentionDays(int days)
     }
     m_settings.setValue(kRetentionDays, days);
     m_settings.sync();
+    restrictConfigPermissions(m_settings.fileName());
     Q_EMIT configChanged();
 }
 
@@ -127,6 +153,7 @@ void AppPreferences::setMinimizeToTray(bool enabled)
     }
     m_settings.setValue(kMinimizeToTray, enabled);
     m_settings.sync();
+    restrictConfigPermissions(m_settings.fileName());
     Q_EMIT configChanged();
 }
 
@@ -138,6 +165,7 @@ void AppPreferences::setTypeNotifyEnabled(int typeId, bool enabled)
     }
     m_settings.setValue(key, enabled);
     m_settings.sync();
+    restrictConfigPermissions(m_settings.fileName());
     Q_EMIT typeNotifyEnabledChanged(typeId, enabled);
 }
 
@@ -155,6 +183,7 @@ void AppPreferences::clearRegistration()
     m_settings.remove(kIdentityPrivateKey);
     m_settings.setValue(kMasterPushEnabled, true);
     m_settings.sync();
+    restrictConfigPermissions(m_settings.fileName());
     Q_EMIT configChanged();
 }
 

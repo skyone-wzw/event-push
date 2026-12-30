@@ -136,7 +136,7 @@ void SettingsController::setMinimizeToTray(bool enabled)
     m_container->preferences->setMinimizeToTray(enabled);
 }
 
-void SettingsController::unbind()
+void SettingsController::unbind(bool forceLocal)
 {
     if (m_isUnbinding) {
         return;
@@ -147,20 +147,28 @@ void SettingsController::unbind()
     Q_EMIT isUnbindingChanged();
 
     auto finishLocalUnbind = [this]() {
-        m_container->pushManager->unregister();
         m_container->preferences->clearRegistration();
+        m_container->pushManager->unregister();
         m_isUnbinding = false;
         Q_EMIT isUnbindingChanged();
         Q_EMIT unbound();
     };
 
-    if (cfg.isConfigured()) {
+    if (!forceLocal && cfg.isConfigured()) {
         const DeviceIdentityKeyPair idKeys{cfg.identityPublicKey, cfg.identityPrivateKey};
         m_container->apiClient->deleteDevice(
             cfg.serverUrl,
             idKeys,
             cfg.deviceId,
-            [finishLocalUnbind](ApiResult<EmptyValue>) {
+            [this, finishLocalUnbind](ApiResult<EmptyValue> result) {
+                if (!result.ok && result.statusCode != 401 && result.statusCode != 404) {
+                    m_isUnbinding = false;
+                    Q_EMIT isUnbindingChanged();
+                    Q_EMIT unbindFailed(
+                        result.error.isEmpty() ? QStringLiteral("无法通知服务器解除绑定")
+                                               : result.error);
+                    return;
+                }
                 finishLocalUnbind();
             });
     } else {
