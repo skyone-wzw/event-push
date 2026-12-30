@@ -6,6 +6,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{FromRow, SqlitePool};
 use std::path::Path;
 use std::str::FromStr;
+use std::time::Duration;
 use uuid::Uuid;
 
 #[derive(Clone, Debug, FromRow)]
@@ -15,12 +16,25 @@ pub struct DeviceRecord {
     pub endpoint: String,
     pub p256dh: String,
     pub auth: String,
+    pub identity_public_key: String,
     pub distributor: Option<String>,
     pub enabled: i64,
     pub created_at: i64,
     pub updated_at: i64,
     pub last_push_at: Option<i64>,
     pub last_push_status: Option<String>,
+}
+
+#[derive(Clone, Debug, FromRow)]
+pub struct PairingCodeRecord {
+    pub id: String,
+    pub code_hash: String,
+    pub expires_at: i64,
+    pub max_attempts: i64,
+    pub failed_attempts: i64,
+    pub used_at: Option<i64>,
+    pub used_by_device_id: Option<String>,
+    pub created_at: i64,
 }
 
 impl From<DeviceRecord> for DeviceInfoResponse {
@@ -57,6 +71,7 @@ pub async fn init_pool(database_url: &str) -> anyhow::Result<SqlitePool> {
         .with_context(|| format!("invalid DATABASE_URL: {database_url}"))?
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
+        .busy_timeout(Duration::from_secs(5))
         .foreign_keys(true);
 
     let max_connections = if database_url.contains(":memory:") {
@@ -89,34 +104,133 @@ impl DeviceRepository {
         Self { pool }
     }
 
-    pub async fn create(&self, req: &RegisterDeviceRequest) -> AppResult<DeviceRecord> {
+    pub async fn create_pairing_code(
+        &self,
+        code_hash: &str,
+        expires_at: i64,
+        max_attempts: i64,
+    ) -> AppResult<PairingCodeRecord> {
         let id = Uuid::new_v4().to_string();
         let now = Utc::now().timestamp_millis();
 
+        sqlx::query("DELETE FROM pairing_codes WHERE used_at IS NULL AND expires_at <= ?")
+            .bind(now)
+            .execute(&self.pool)
+            .await?;
+
         sqlx::query(
             r#"
-            INSERT INTO devices (id, name, endpoint, p256dh, auth, distributor, enabled, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+            INSERT INTO pairing_codes (id, code_hash, expires_at, max_attempts, failed_attempts, created_at)
+            VALUES (?, ?, ?, ?, 0, ?)
             "#,
         )
         .bind(&id)
-        .bind(&req.name)
-        .bind(&req.endpoint)
-        .bind(&req.p256dh)
-        .bind(&req.auth)
-        .bind(&req.distributor)
-        .bind(now)
+        .bind(code_hash)
+        .bind(expires_at)
+        .bind(max_attempts)
         .bind(now)
         .execute(&self.pool)
         .await?;
 
-        self.get_by_id(&id).await
+        let record = sqlx::query_as::<_, PairingCodeRecord>(
+            r#"
+            SELECT id, code_hash, expires_at, max_attempts, failed_attempts, used_at, used_by_device_id, created_at
+            FROM pairing_codes
+            WHERE id = ?
+            "#,
+        )
+        .bind(&id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(record)
+    }
+
+    /// Atomically verifies and consumes a pairing code and inserts the new device record.
+    /// Returns `Ok(None)` if the code is invalid, expired, exhausted, or already used, and
+    /// increments `failed_attempts` on all currently active pairing codes to resist brute force.
+    pub async fn consume_pairing_code_and_create_device(
+        &self,
+        code_hash: &str,
+        req: &RegisterDeviceRequest,
+    ) -> AppResult<Option<DeviceRecord>> {
+        let device_id = Uuid::new_v4().to_string();
+        let now = Utc::now().timestamp_millis();
+
+        let mut tx = self.pool.begin().await?;
+
+        let consumed = sqlx::query(
+            r#"
+            UPDATE pairing_codes
+            SET used_at = ?, used_by_device_id = ?
+            WHERE code_hash = ?
+              AND used_at IS NULL
+              AND expires_at > ?
+              AND failed_attempts < max_attempts
+            "#,
+        )
+        .bind(now)
+        .bind(&device_id)
+        .bind(code_hash)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+
+        if consumed.rows_affected() == 0 {
+            sqlx::query(
+                r#"
+                UPDATE pairing_codes
+                SET failed_attempts = failed_attempts + 1
+                WHERE used_at IS NULL
+                  AND expires_at > ?
+                  AND failed_attempts < max_attempts
+                "#,
+            )
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+
+            tx.commit().await?;
+            return Ok(None);
+        }
+
+        sqlx::query(
+            r#"
+            INSERT INTO devices (id, name, endpoint, p256dh, auth, identity_public_key, distributor, enabled, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            "#,
+        )
+        .bind(&device_id)
+        .bind(&req.name)
+        .bind(&req.endpoint)
+        .bind(&req.p256dh)
+        .bind(&req.auth)
+        .bind(&req.identity_public_key)
+        .bind(&req.distributor)
+        .bind(now)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+
+        let record = sqlx::query_as::<_, DeviceRecord>(
+            r#"
+            SELECT id, name, endpoint, p256dh, auth, identity_public_key, distributor, enabled, created_at, updated_at, last_push_at, last_push_status
+            FROM devices
+            WHERE id = ?
+            "#,
+        )
+        .bind(&device_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(Some(record))
     }
 
     pub async fn get_by_id(&self, id: &str) -> AppResult<DeviceRecord> {
         let record = sqlx::query_as::<_, DeviceRecord>(
             r#"
-            SELECT id, name, endpoint, p256dh, auth, distributor, enabled, created_at, updated_at, last_push_at, last_push_status
+            SELECT id, name, endpoint, p256dh, auth, identity_public_key, distributor, enabled, created_at, updated_at, last_push_at, last_push_status
             FROM devices
             WHERE id = ?
             "#,
@@ -131,7 +245,7 @@ impl DeviceRepository {
     pub async fn list_enabled(&self) -> AppResult<Vec<DeviceRecord>> {
         let records = sqlx::query_as::<_, DeviceRecord>(
             r#"
-            SELECT id, name, endpoint, p256dh, auth, distributor, enabled, created_at, updated_at, last_push_at, last_push_status
+            SELECT id, name, endpoint, p256dh, auth, identity_public_key, distributor, enabled, created_at, updated_at, last_push_at, last_push_status
             FROM devices
             WHERE enabled = 1
             ORDER BY created_at ASC

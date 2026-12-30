@@ -1,6 +1,7 @@
 use crate::app_error;
-use crate::crypto::{decode_auth, decode_p256dh};
+use crate::crypto::{decode_auth, decode_identity_public_key, decode_p256dh};
 use crate::error::{AppErrorResultExt, AppErrorType, AppResult};
+use crate::pairing::normalize_code;
 use chrono::Utc;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -191,24 +192,25 @@ pub struct HealthResponse {
     pub version: &'static str,
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct AuthVerifyResponse {
-    pub ok: bool,
-    pub protocol_version: u32,
-    pub server_version: &'static str,
-}
-
 #[derive(Clone, Debug, Deserialize)]
 pub struct RegisterDeviceRequest {
+    pub pairing_code: String,
     pub name: String,
     pub endpoint: String,
     pub p256dh: String,
     pub auth: String,
+    pub identity_public_key: String,
     pub distributor: Option<String>,
 }
 
 impl RegisterDeviceRequest {
     pub fn validate(&mut self) -> AppResult<()> {
+        if normalize_code(&self.pairing_code).is_empty() {
+            return Err(app_error!(
+                AppErrorType::Validation,
+                "pairing_code must not be empty"
+            ));
+        }
         self.name = self.name.trim().to_string();
         if self.name.is_empty() {
             return Err(app_error!(
@@ -221,6 +223,8 @@ impl RegisterDeviceRequest {
         decode_p256dh(&self.p256dh)?;
         self.auth = self.auth.trim().to_string();
         decode_auth(&self.auth)?;
+        self.identity_public_key = self.identity_public_key.trim().to_string();
+        decode_identity_public_key(&self.identity_public_key)?;
         self.distributor = self
             .distributor
             .as_ref()

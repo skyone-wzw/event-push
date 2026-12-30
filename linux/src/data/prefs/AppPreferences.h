@@ -17,7 +17,6 @@ struct AppConfig {
     }
 
     QString serverUrl;
-    QString clientToken;
     QString deviceId;
     QString deviceName;
     QString distributor;
@@ -25,6 +24,8 @@ struct AppConfig {
     QString p256dh;
     QString privateKey;
     QString auth;
+    QString identityPublicKey;
+    QString identityPrivateKey;
     bool masterPushEnabled = true;
     int retentionDays = kDefaultRetentionDays;
     bool minimizeToTray = true;
@@ -32,12 +33,13 @@ struct AppConfig {
     bool isConfigured() const
     {
         return !serverUrl.trimmed().isEmpty()
-            && !clientToken.trimmed().isEmpty()
             && !deviceId.trimmed().isEmpty()
             && !endpoint.trimmed().isEmpty()
             && !p256dh.trimmed().isEmpty()
             && !privateKey.trimmed().isEmpty()
-            && !auth.trimmed().isEmpty();
+            && !auth.trimmed().isEmpty()
+            && !identityPublicKey.trimmed().isEmpty()
+            && !identityPrivateKey.trimmed().isEmpty();
     }
 };
 
@@ -52,7 +54,6 @@ public:
     bool isTypeNotifyEnabled(const QString &typeKey) const;
 
     void saveRegistration(const QString &serverUrl,
-                          const QString &clientToken,
                           const QString &deviceId,
                           const QString &deviceName,
                           const QString &distributor,
@@ -60,6 +61,8 @@ public:
                           const QString &p256dh,
                           const QString &privateKey,
                           const QString &auth,
+                          const QString &identityPublicKey,
+                          const QString &identityPrivateKey,
                           bool enabled);
     void updateEndpoint(const QString &endpoint);
     void setMasterPushEnabled(bool enabled);

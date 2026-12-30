@@ -79,9 +79,10 @@ void SettingsController::syncFromServer()
         return;
     }
 
+    const DeviceIdentityKeyPair idKeys{cfg.identityPublicKey, cfg.identityPrivateKey};
     m_container->apiClient->getDevice(
         cfg.serverUrl,
-        cfg.clientToken,
+        idKeys,
         cfg.deviceId,
         [this](ApiResult<DeviceInfoResponse> result) {
             if (!result.ok) {
@@ -105,9 +106,10 @@ void SettingsController::toggleMasterPush(bool enabled)
 
     UpdateDeviceRequest patch;
     patch.enabled = enabled;
+    const DeviceIdentityKeyPair idKeys{cfg.identityPublicKey, cfg.identityPrivateKey};
     m_container->apiClient->updateDevice(
         cfg.serverUrl,
-        cfg.clientToken,
+        idKeys,
         cfg.deviceId,
         patch,
         [this](ApiResult<DeviceInfoResponse> result) {
@@ -153,9 +155,10 @@ void SettingsController::unbind()
     };
 
     if (cfg.isConfigured()) {
+        const DeviceIdentityKeyPair idKeys{cfg.identityPublicKey, cfg.identityPrivateKey};
         m_container->apiClient->deleteDevice(
             cfg.serverUrl,
-            cfg.clientToken,
+            idKeys,
             cfg.deviceId,
             [finishLocalUnbind](ApiResult<EmptyValue>) {
                 finishLocalUnbind();

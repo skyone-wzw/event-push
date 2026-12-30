@@ -23,8 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,16 +37,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
@@ -73,7 +68,6 @@ fun SetupScreen(
         },
     )
     val state by vm.uiState.collectAsStateWithLifecycle()
-    var tokenVisible by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -123,32 +117,6 @@ fun SetupScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    OutlinedTextField(
-                        value = state.token,
-                        onValueChange = vm::updateToken,
-                        label = { Text("访问令牌") },
-                        singleLine = true,
-                        enabled = !state.isLoading,
-                        visualTransformation = if (tokenVisible) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { tokenVisible = !tokenVisible }) {
-                                Icon(
-                                    imageVector = if (tokenVisible) {
-                                        Icons.Outlined.VisibilityOff
-                                    } else {
-                                        Icons.Outlined.Visibility
-                                    },
-                                    contentDescription = if (tokenVisible) "隐藏" else "显示",
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
                     state.errorMessage?.let { message ->
                         Text(
                             text = message,
@@ -160,7 +128,7 @@ fun SetupScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Button(
-                        onClick = { vm.verifyAndProceed(context) },
+                        onClick = { vm.connectAndProceed(context) },
                         enabled = !state.isLoading,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -173,12 +141,25 @@ fun SetupScreen(
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
                         } else {
-                            Text("验证并继续")
+                            Text("连接并继续")
                         }
                     }
                 }
 
                 SetupStep.DEVICE -> {
+                    OutlinedTextField(
+                        value = state.pairingCode,
+                        onValueChange = vm::updatePairingCode,
+                        label = { Text("配对码") },
+                        placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
+                        singleLine = true,
+                        enabled = !state.isLoading,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
                     OutlinedTextField(
                         value = state.deviceName,
                         onValueChange = vm::updateDeviceName,

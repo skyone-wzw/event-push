@@ -11,10 +11,14 @@ use tracing::error;
 pub enum AppErrorType {
     /// 请求参数或负载不符合约定
     Validation,
-    /// 缺少或无效的访问令牌
+    /// 缺少或无效的访问令牌 / 签名 / 配对码
     Unauthorized,
+    /// 无权操作目标资源
+    Forbidden,
     /// 目标资源不存在
     NotFound,
+    /// 请求过于频繁
+    TooManyRequests,
     /// 服务端内部错误
     Internal,
 }
@@ -34,7 +38,9 @@ impl AppErrorType {
         match self {
             AppErrorType::Validation => http::StatusCode::BAD_REQUEST,
             AppErrorType::Unauthorized => http::StatusCode::UNAUTHORIZED,
+            AppErrorType::Forbidden => http::StatusCode::FORBIDDEN,
             AppErrorType::NotFound => http::StatusCode::NOT_FOUND,
+            AppErrorType::TooManyRequests => http::StatusCode::TOO_MANY_REQUESTS,
             AppErrorType::Internal => http::StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

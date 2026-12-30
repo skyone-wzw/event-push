@@ -1,11 +1,14 @@
 package dev.skyone.eventpush.data.network
 
+import dev.skyone.eventpush.crypto.DeviceIdentitySigner
+import dev.skyone.eventpush.crypto.HttpMessageSignature
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -15,18 +18,13 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 @Serializable
-data class AuthVerifyResponse(
-    val ok: Boolean,
-    @SerialName("protocol_version") val protocolVersion: Int,
-    @SerialName("server_version") val serverVersion: String,
-)
-
-@Serializable
 data class RegisterDeviceRequest(
+    @SerialName("pairing_code") val pairingCode: String,
     val name: String,
     val endpoint: String,
     val p256dh: String,
     val auth: String,
+    @SerialName("identity_public_key") val identityPublicKey: String,
     val distributor: String? = null,
 )
 
@@ -59,6 +57,7 @@ class GatewayException(message: String, val statusCode: Int? = null, cause: Thro
     Exception(message, cause)
 
 class GatewayApiClient(
+    private val signer: DeviceIdentitySigner,
     private val json: Json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = false
@@ -72,84 +71,101 @@ class GatewayApiClient(
 ) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun verifyAuth(baseUrl: String, token: String): Result<AuthVerifyResponse> =
-        execute {
-            val url = "${normalizeBaseUrl(baseUrl)}/api/v1/client/auth/verify"
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", "Bearer ${token.trim()}")
-                .get()
-                .build()
-            performJsonRequest(request) { body ->
-                json.decodeFromString<AuthVerifyResponse>(body)
+    suspend fun checkHealth(baseUrl: String): Result<Unit> = execute {
+        val url = parseUrl("${normalizeBaseUrl(baseUrl)}/health")
+        val request = Request.Builder().url(url).get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw mapHttpError(response.code, isPairing = false)
             }
         }
+    }
 
     suspend fun registerDevice(
         baseUrl: String,
-        token: String,
         body: RegisterDeviceRequest,
     ): Result<RegisterDeviceResponse> = execute {
-        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/client/devices"
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer ${token.trim()}")
-            .post(json.encodeToString(body).toRequestBody(jsonMediaType))
-            .build()
-        performJsonRequest(request) { resp ->
+        val url = parseUrl("${normalizeBaseUrl(baseUrl)}/api/v1/client/devices")
+        val bodyBytes = json.encodeToString(body).toByteArray(Charsets.UTF_8)
+        val request = buildSignedRequest(
+            method = "POST",
+            url = url,
+            bodyBytes = bodyBytes,
+            keyId = HttpMessageSignature.PAIRING_KEY_ID,
+        )
+        performJsonRequest(request, isPairing = true) { resp ->
             json.decodeFromString<RegisterDeviceResponse>(resp)
         }
     }
 
     suspend fun getDevice(
         baseUrl: String,
-        token: String,
         deviceId: String,
     ): Result<DeviceInfoResponse> = execute {
-        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/client/devices/$deviceId"
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer ${token.trim()}")
-            .get()
-            .build()
-        performJsonRequest(request) { resp ->
+        val url = parseUrl("${normalizeBaseUrl(baseUrl)}/api/v1/client/devices/$deviceId")
+        val request = buildSignedRequest(
+            method = "GET",
+            url = url,
+            bodyBytes = null,
+            keyId = deviceId,
+        )
+        performJsonRequest(request, isPairing = false) { resp ->
             json.decodeFromString<DeviceInfoResponse>(resp)
         }
     }
 
     suspend fun updateDevice(
         baseUrl: String,
-        token: String,
         deviceId: String,
         patch: UpdateDeviceRequest,
     ): Result<DeviceInfoResponse> = execute {
-        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/client/devices/$deviceId"
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer ${token.trim()}")
-            .patch(json.encodeToString(patch).toRequestBody(jsonMediaType))
-            .build()
-        performJsonRequest(request) { resp ->
+        val url = parseUrl("${normalizeBaseUrl(baseUrl)}/api/v1/client/devices/$deviceId")
+        val bodyBytes = json.encodeToString(patch).toByteArray(Charsets.UTF_8)
+        val request = buildSignedRequest(
+            method = "PATCH",
+            url = url,
+            bodyBytes = bodyBytes,
+            keyId = deviceId,
+        )
+        performJsonRequest(request, isPairing = false) { resp ->
             json.decodeFromString<DeviceInfoResponse>(resp)
         }
     }
 
     suspend fun deleteDevice(
         baseUrl: String,
-        token: String,
         deviceId: String,
     ): Result<Unit> = execute {
-        val url = "${normalizeBaseUrl(baseUrl)}/api/v1/client/devices/$deviceId"
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer ${token.trim()}")
-            .delete()
-            .build()
+        val url = parseUrl("${normalizeBaseUrl(baseUrl)}/api/v1/client/devices/$deviceId")
+        val request = buildSignedRequest(
+            method = "DELETE",
+            url = url,
+            bodyBytes = null,
+            keyId = deviceId,
+        )
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful && response.code != 404) {
-                throw mapHttpError(response.code)
+                throw mapHttpError(response.code, isPairing = false)
             }
         }
+    }
+
+    private fun buildSignedRequest(
+        method: String,
+        url: HttpUrl,
+        bodyBytes: ByteArray?,
+        keyId: String,
+    ): Request {
+        val signed = signer.sign(method, url, bodyBytes, keyId)
+        val builder = Request.Builder()
+            .url(url)
+            .header("Signature-Input", signed.signatureInput)
+            .header("Signature", signed.signature)
+        if (signed.contentDigest != null) {
+            builder.header("Content-Digest", signed.contentDigest)
+        }
+        val requestBody = bodyBytes?.toRequestBody(jsonMediaType)
+        return builder.method(method, requestBody).build()
     }
 
     private suspend fun <T> execute(block: () -> T): Result<T> =
@@ -165,19 +181,31 @@ class GatewayApiClient(
             }
         }
 
-    private fun <T> performJsonRequest(request: Request, parse: (String) -> T): T {
+    private fun <T> performJsonRequest(
+        request: Request,
+        isPairing: Boolean,
+        parse: (String) -> T,
+    ): T {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw mapHttpError(response.code)
+                throw mapHttpError(response.code, isPairing = isPairing)
             }
             val body = response.body?.string().orEmpty()
             return parse(body)
         }
     }
 
-    private fun mapHttpError(code: Int): GatewayException = when (code) {
-        401 -> GatewayException("访问令牌无效", statusCode = code)
+    private fun parseUrl(raw: String): HttpUrl =
+        raw.toHttpUrlOrNull() ?: throw GatewayException("服务器地址格式无效")
+
+    private fun mapHttpError(code: Int, isPairing: Boolean): GatewayException = when (code) {
+        401 -> GatewayException(
+            if (isPairing) "配对码无效或已过期" else "身份验证失败，请重新绑定",
+            statusCode = code,
+        )
+        403 -> GatewayException("无权操作该设备", statusCode = code)
         404 -> GatewayException("设备不存在或已解绑", statusCode = code)
+        429 -> GatewayException("尝试次数过多，请稍后再试", statusCode = code)
         in 400..499 -> GatewayException("请求被拒绝 ($code)", statusCode = code)
         else -> GatewayException("服务器错误 ($code)", statusCode = code)
     }

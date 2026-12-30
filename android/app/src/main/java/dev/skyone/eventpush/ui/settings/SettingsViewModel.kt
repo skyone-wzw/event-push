@@ -46,7 +46,6 @@ class SettingsViewModel(
             if (!config.isConfigured) return@launch
             val result = container.apiClient.getDevice(
                 baseUrl = config.serverUrl,
-                token = config.clientToken,
                 deviceId = config.deviceId,
             )
             result.onSuccess { info ->
@@ -65,7 +64,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             val result = container.apiClient.updateDevice(
                 baseUrl = currentConfig.serverUrl,
-                token = currentConfig.clientToken,
                 deviceId = currentConfig.deviceId,
                 patch = UpdateDeviceRequest(enabled = enabled),
             )
@@ -102,10 +100,10 @@ class SettingsViewModel(
             if (currentConfig.isConfigured) {
                 container.apiClient.deleteDevice(
                     baseUrl = currentConfig.serverUrl,
-                    token = currentConfig.clientToken,
                     deviceId = currentConfig.deviceId,
                 )
             }
+            runCatching { container.identitySigner.deleteKeyPair() }
             runCatching { UnifiedPush.unregister(context) }
             container.preferences.clearRegistration()
             _uiState.update { it.copy(isUnbinding = false) }

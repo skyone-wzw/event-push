@@ -1,6 +1,8 @@
 package dev.skyone.eventpush
 
 import android.app.Application
+import dev.skyone.eventpush.crypto.AndroidKeyStoreIdentitySigner
+import dev.skyone.eventpush.crypto.DeviceIdentitySigner
 import dev.skyone.eventpush.data.db.EventPushDatabase
 import dev.skyone.eventpush.data.db.RetentionCleaner
 import dev.skyone.eventpush.data.db.RetentionWorker
@@ -20,7 +22,8 @@ class AppContainer(app: Application) {
     val preferences = AppPreferences(app)
     val database = EventPushDatabase.build(app)
     val messageDao = database.messageDao()
-    val apiClient = GatewayApiClient()
+    val identitySigner: DeviceIdentitySigner = AndroidKeyStoreIdentitySigner()
+    val apiClient = GatewayApiClient(signer = identitySigner)
     val retentionCleaner = RetentionCleaner(messageDao, preferences)
     val notificationHelper = NotificationHelper(app)
     val registrationCoordinator = RegistrationCoordinator()

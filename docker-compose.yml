@@ -11,8 +11,8 @@ services:
     environment:
       LISTEN_ADDR: "0.0.0.0:8080"
       DATABASE_URL: "sqlite:///data/event_push.db?mode=rwc"
-      CLIENT_TOKEN: "${CLIENT_TOKEN:?CLIENT_TOKEN is required}"
       INGEST_TOKEN: "${INGEST_TOKEN:?INGEST_TOKEN is required}"
+      CLIENT_IP_SOURCE: "${CLIENT_IP_SOURCE:-ConnectInfo}"
       PUSH_TIMEOUT_SECS: "${PUSH_TIMEOUT_SECS:-10}"
       PUSH_MAX_CONCURRENCY: "${PUSH_MAX_CONCURRENCY:-16}"
       RUST_LOG: "${RUST_LOG:-info,event_push_server=info}"

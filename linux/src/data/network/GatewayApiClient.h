@@ -1,5 +1,7 @@
 #pragma once
 
+#include "crypto/DeviceIdentityCrypto.h"
+
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QString>
@@ -29,17 +31,13 @@ struct ApiResult {
 
 struct EmptyValue {};
 
-struct AuthVerifyResponse {
-    bool ok = false;
-    int protocolVersion = 0;
-    QString serverVersion;
-};
-
 struct RegisterDeviceRequest {
+    QString pairingCode;
     QString name;
     QString endpoint;
     QString p256dh;
     QString auth;
+    QString identityPublicKey;
     std::optional<QString> distributor;
 };
 
@@ -73,34 +71,38 @@ public:
 
     static std::optional<QString> normalizeBaseUrl(const QString &raw, QString *errorOut = nullptr);
 
-    void verifyAuth(const QString &baseUrl,
-                    const QString &token,
-                    std::function<void(ApiResult<AuthVerifyResponse>)> callback);
+    void checkHealth(const QString &baseUrl,
+                     std::function<void(ApiResult<EmptyValue>)> callback);
 
     void registerDevice(const QString &baseUrl,
-                        const QString &token,
+                        const DeviceIdentityKeyPair &identityKeys,
                         const RegisterDeviceRequest &body,
                         std::function<void(ApiResult<RegisterDeviceResponse>)> callback);
 
     void getDevice(const QString &baseUrl,
-                   const QString &token,
+                   const DeviceIdentityKeyPair &identityKeys,
                    const QString &deviceId,
                    std::function<void(ApiResult<DeviceInfoResponse>)> callback);
 
     void updateDevice(const QString &baseUrl,
-                      const QString &token,
+                      const DeviceIdentityKeyPair &identityKeys,
                       const QString &deviceId,
                       const UpdateDeviceRequest &patch,
                       std::function<void(ApiResult<DeviceInfoResponse>)> callback);
 
     void deleteDevice(const QString &baseUrl,
-                      const QString &token,
+                      const DeviceIdentityKeyPair &identityKeys,
                       const QString &deviceId,
                       std::function<void(ApiResult<EmptyValue>)> callback);
 
 private:
-    QString mapHttpError(int statusCode) const;
-    QNetworkRequest buildRequest(const QString &url, const QString &token) const;
+    QString mapHttpError(int statusCode, bool isPairing) const;
+    std::optional<QNetworkRequest> buildSignedRequest(const QString &method,
+                                                      const QString &url,
+                                                      const std::optional<QByteArray> &body,
+                                                      const DeviceIdentityKeyPair &identityKeys,
+                                                      const QString &keyId,
+                                                      QString *errorOut) const;
 
     QNetworkAccessManager m_nam;
 };

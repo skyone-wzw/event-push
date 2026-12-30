@@ -10,21 +10,44 @@ pub const P256_PUBLIC_KEY_LEN: usize = 65;
 pub const AUTH_SECRET_LEN: usize = 16;
 pub const WEB_PUSH_MAX_PAYLOAD_BYTES: usize = 4096;
 
-/// Decodes an unpadded Base64URL uncompressed NIST P-256 public key (65 bytes, prefix 0x04).
-pub fn decode_p256dh(p256dh_b64url: &str) -> AppResult<PublicKey> {
+pub fn decode_p256_public_key_bytes(
+    b64url: &str,
+    field_name: &str,
+) -> AppResult<[u8; P256_PUBLIC_KEY_LEN]> {
     let bytes = URL_SAFE_NO_PAD
-        .decode(p256dh_b64url.trim())
-        .with_app_error(AppErrorType::Validation, "invalid p256dh base64url")?;
+        .decode(b64url.trim())
+        .with_app_error(AppErrorType::Validation, format!("invalid {field_name} base64url"))?;
 
-    if bytes.len() != P256_PUBLIC_KEY_LEN || bytes[0] != 0x04 {
+    let arr: [u8; P256_PUBLIC_KEY_LEN] = bytes.try_into().map_err(|_| {
+        app_error!(
+            AppErrorType::Validation,
+            format!("{field_name} must be a 65-byte uncompressed P-256 public key")
+        )
+    })?;
+
+    if arr[0] != 0x04 {
         return Err(app_error!(
             AppErrorType::Validation,
-            "p256dh must be a 65-byte uncompressed P-256 public key"
+            format!("{field_name} must be a 65-byte uncompressed P-256 public key")
         ));
     }
 
-    PublicKey::from_sec1_bytes(&bytes)
+    PublicKey::from_sec1_bytes(&arr)
+        .map_err(|_| app_error!(AppErrorType::Validation, format!("invalid {field_name}")))?;
+
+    Ok(arr)
+}
+
+/// Decodes an unpadded Base64URL uncompressed NIST P-256 public key (65 bytes, prefix 0x04).
+pub fn decode_p256dh(p256dh_b64url: &str) -> AppResult<PublicKey> {
+    let arr = decode_p256_public_key_bytes(p256dh_b64url, "p256dh")?;
+    PublicKey::from_sec1_bytes(&arr)
         .map_err(|_| app_error!(AppErrorType::Validation, "invalid P-256 public key"))
+}
+
+/// Decodes an unpadded Base64URL uncompressed NIST P-256 device identity public key.
+pub fn decode_identity_public_key(b64url: &str) -> AppResult<[u8; P256_PUBLIC_KEY_LEN]> {
+    decode_p256_public_key_bytes(b64url, "identity_public_key")
 }
 
 /// Decodes an unpadded Base64URL 16-byte Web Push authentication secret.

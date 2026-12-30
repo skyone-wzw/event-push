@@ -1,12 +1,10 @@
 use crate::app_error;
 use crate::error::{AppError, AppErrorType};
-use crate::routes::AppState;
 use axum::extract::FromRequestParts;
 use http::header::AUTHORIZATION;
 use http::request::Parts;
 use subtle::ConstantTimeEq;
 
-pub struct ClientAuth;
 pub struct IngestAuth;
 
 fn verify_bearer(parts: &Parts, expected: &str) -> Result<(), AppError> {
@@ -28,26 +26,14 @@ fn verify_bearer(parts: &Parts, expected: &str) -> Result<(), AppError> {
     }
 }
 
-impl FromRequestParts<AppState> for ClientAuth {
+impl<S> FromRequestParts<S> for IngestAuth
+where
+    S: AsRef<str> + Sync,
+{
     type Rejection = AppError;
 
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        verify_bearer(parts, &state.config.client_token)?;
-        Ok(ClientAuth)
-    }
-}
-
-impl FromRequestParts<AppState> for IngestAuth {
-    type Rejection = AppError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        verify_bearer(parts, &state.config.ingest_token)?;
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        verify_bearer(parts, state.as_ref())?;
         Ok(IngestAuth)
     }
 }

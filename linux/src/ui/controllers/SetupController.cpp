@@ -1,6 +1,7 @@
 #include "ui/controllers/SetupController.h"
 
 #include "AppContainer.h"
+#include "crypto/DeviceIdentityCrypto.h"
 #include "crypto/WebPushCrypto.h"
 #include "data/network/GatewayApiClient.h"
 #include "data/prefs/AppPreferences.h"
@@ -34,14 +35,14 @@ void SetupController::setServerUrl(const QString &value)
     Q_EMIT serverUrlChanged();
 }
 
-void SetupController::setToken(const QString &value)
+void SetupController::setPairingCode(const QString &value)
 {
-    if (m_token == value) {
+    if (m_pairingCode == value) {
         return;
     }
-    m_token = value;
+    m_pairingCode = value;
     setError({});
-    Q_EMIT tokenChanged();
+    Q_EMIT pairingCodeChanged();
 }
 
 void SetupController::setDeviceName(const QString &value)
@@ -54,12 +55,11 @@ void SetupController::setDeviceName(const QString &value)
     Q_EMIT deviceNameChanged();
 }
 
-void SetupController::verifyAndProceed()
+void SetupController::connectAndProceed()
 {
     const QString rawUrl = m_serverUrl.trimmed();
-    const QString trimmedToken = m_token.trimmed();
-    if (rawUrl.isEmpty() || trimmedToken.isEmpty()) {
-        setError(QStringLiteral("请填写服务器地址和访问令牌"));
+    if (rawUrl.isEmpty()) {
+        setError(QStringLiteral("请填写服务器地址"));
         return;
     }
 
@@ -73,13 +73,12 @@ void SetupController::verifyAndProceed()
     setLoading(true);
     setError({});
 
-    m_container->apiClient->verifyAuth(
+    m_container->apiClient->checkHealth(
         *normalized,
-        trimmedToken,
-        [this, normalizedUrl = *normalized](ApiResult<AuthVerifyResponse> result) {
+        [this, normalizedUrl = *normalized](ApiResult<EmptyValue> result) {
             if (!result.ok) {
                 setLoading(false);
-                setError(result.error.isEmpty() ? QStringLiteral("验证失败") : result.error);
+                setError(result.error.isEmpty() ? QStringLiteral("无法连接服务器") : result.error);
                 return;
             }
             if (m_serverUrl != normalizedUrl) {
@@ -114,7 +113,12 @@ void SetupController::refreshDistributor()
 
 void SetupController::registerDevice()
 {
+    const QString pairingCode = m_pairingCode.trimmed();
     const QString name = m_deviceName.trimmed();
+    if (pairingCode.isEmpty()) {
+        setError(QStringLiteral("请填写配对码"));
+        return;
+    }
     if (name.isEmpty()) {
         setError(QStringLiteral("请填写设备名称"));
         return;
@@ -130,37 +134,40 @@ void SetupController::registerDevice()
     setError({});
 
     const QString serverUrl = m_serverUrl.trimmed();
-    const QString token = m_token.trimmed();
 
     m_container->pushManager->requestRegistration(
         QStringLiteral("EventPush (%1)").arg(name),
-        [this, serverUrl, token, name](RegistrationResult regResult) {
+        [this, serverUrl, pairingCode, name](RegistrationResult regResult) {
             if (!regResult.ok) {
                 setLoading(false);
                 setError(regResult.error.isEmpty() ? QStringLiteral("注册失败") : regResult.error);
                 return;
             }
 
-            const auto keySetOpt = WebPushCrypto::generateKeySet();
-            if (!keySetOpt.has_value()) {
+            const auto pushKeysOpt = WebPushCrypto::generateKeySet();
+            const auto identityKeysOpt = DeviceIdentityCrypto::generateKeyPair();
+            if (!pushKeysOpt.has_value() || !identityKeysOpt.has_value()) {
                 setLoading(false);
                 setError(QStringLiteral("推送通道初始化失败，请重试"));
                 return;
             }
-            const WebPushKeySet keySet = *keySetOpt;
+            const WebPushKeySet pushKeys = *pushKeysOpt;
+            const DeviceIdentityKeyPair identityKeys = *identityKeysOpt;
 
             RegisterDeviceRequest req;
+            req.pairingCode = pairingCode;
             req.name = name;
             req.endpoint = regResult.endpoint;
-            req.p256dh = keySet.publicKeyB64Url;
-            req.auth = keySet.authSecretB64Url;
+            req.p256dh = pushKeys.publicKeyB64Url;
+            req.auth = pushKeys.authSecretB64Url;
+            req.identityPublicKey = identityKeys.publicKeyB64Url;
             req.distributor = regResult.distributor;
 
             m_container->apiClient->registerDevice(
                 serverUrl,
-                token,
+                identityKeys,
                 req,
-                [this, serverUrl, token, name, regResult, keySet](
+                [this, serverUrl, name, regResult, pushKeys, identityKeys](
                     ApiResult<RegisterDeviceResponse> apiResp) {
                     if (!apiResp.ok) {
                         setLoading(false);
@@ -171,19 +178,20 @@ void SetupController::registerDevice()
 
                     m_container->preferences->saveRegistration(
                         serverUrl,
-                        token,
                         apiResp.value.deviceId,
                         name,
                         regResult.distributor,
                         regResult.endpoint,
-                        keySet.publicKeyB64Url,
-                        keySet.privateKeyB64Url,
-                        keySet.authSecretB64Url,
+                        pushKeys.publicKeyB64Url,
+                        pushKeys.privateKeyB64Url,
+                        pushKeys.authSecretB64Url,
+                        identityKeys.publicKeyB64Url,
+                        identityKeys.privateKeyB64Url,
                         apiResp.value.enabled);
 
                     m_step = Auth;
-                    m_token.clear();
-                    Q_EMIT tokenChanged();
+                    m_pairingCode.clear();
+                    Q_EMIT pairingCodeChanged();
                     Q_EMIT stepChanged();
                     setLoading(false);
                     Q_EMIT setupCompleted();

@@ -3,7 +3,9 @@ pub mod config;
 pub mod crypto;
 pub mod db;
 pub mod error;
+pub mod http_sig;
 pub mod models;
+pub mod pairing;
 pub mod pusher;
 pub mod routes;
 

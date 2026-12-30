@@ -215,9 +215,10 @@ void UnifiedPushManager::handleEndpointChanged(const QString &endpoint)
 
     UpdateDeviceRequest patch;
     patch.endpoint = trimmed;
+    const DeviceIdentityKeyPair idKeys{cfg.identityPublicKey, cfg.identityPrivateKey};
     m_apiClient->updateDevice(
         cfg.serverUrl,
-        cfg.clientToken,
+        idKeys,
         cfg.deviceId,
         patch,
         [this, trimmed](ApiResult<DeviceInfoResponse> result) {

@@ -5,7 +5,6 @@ import org.kde.kirigami as Kirigami
 
 Item {
     id: root
-    property bool tokenVisible: false
 
     ScrollView {
         anchors.fill: parent
@@ -46,7 +45,7 @@ Item {
                         }
                     }
 
-                    // Step 1: Server URL & Token
+                    // Step 1: Server URL
                     ColumnLayout {
                         visible: setupController.step === 0
                         Layout.fillWidth: true
@@ -60,30 +59,7 @@ Item {
                             enabled: !setupController.isLoading
                             selectByMouse: true
                             onTextEdited: setupController.serverUrl = text
-                            onAccepted: tokenField.forceActiveFocus()
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacing
-
-                            TextField {
-                                id: tokenField
-                                Layout.fillWidth: true
-                                placeholderText: "访问令牌"
-                                text: setupController.token
-                                enabled: !setupController.isLoading
-                                selectByMouse: true
-                                echoMode: root.tokenVisible ? TextInput.Normal : TextInput.Password
-                                onTextEdited: setupController.token = text
-                                onAccepted: setupController.verifyAndProceed()
-                            }
-
-                            Button {
-                                text: root.tokenVisible ? "隐藏" : "显示"
-                                enabled: !setupController.isLoading
-                                onClicked: root.tokenVisible = !root.tokenVisible
-                            }
+                            onAccepted: setupController.connectAndProceed()
                         }
 
                         Label {
@@ -109,17 +85,26 @@ Item {
                                 Layout.fillWidth: true
                                 highlighted: true
                                 enabled: !setupController.isLoading
-                                text: setupController.isLoading ? "正在验证..." : "验证并继续"
-                                onClicked: setupController.verifyAndProceed()
+                                text: setupController.isLoading ? "正在连接..." : "连接并继续"
+                                onClicked: setupController.connectAndProceed()
                             }
                         }
                     }
 
-                    // Step 2: Device name & push service
+                    // Step 2: Pairing code, device name & push service
                     ColumnLayout {
                         visible: setupController.step === 1
                         Layout.fillWidth: true
                         spacing: Theme.margin
+
+                        TextField {
+                            Layout.fillWidth: true
+                            placeholderText: "配对码（如 XXXX-XXXX-XXXX-XXXX）"
+                            text: setupController.pairingCode
+                            enabled: !setupController.isLoading
+                            selectByMouse: true
+                            onTextEdited: setupController.pairingCode = text
+                        }
 
                         TextField {
                             Layout.fillWidth: true

@@ -15,7 +15,6 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 data class AppConfig(
     val serverUrl: String = "",
-    val clientToken: String = "",
     val deviceId: String = "",
     val deviceName: String = "",
     val distributor: String = "",
@@ -25,7 +24,6 @@ data class AppConfig(
 ) {
     val isConfigured: Boolean
         get() = serverUrl.isNotBlank() &&
-            clientToken.isNotBlank() &&
             deviceId.isNotBlank() &&
             endpoint.isNotBlank()
 
@@ -38,7 +36,6 @@ data class AppConfig(
 class AppPreferences(private val context: Context) {
     private object Keys {
         val SERVER_URL = stringPreferencesKey("server_url")
-        val CLIENT_TOKEN = stringPreferencesKey("client_token")
         val DEVICE_ID = stringPreferencesKey("device_id")
         val DEVICE_NAME = stringPreferencesKey("device_name")
         val DISTRIBUTOR = stringPreferencesKey("distributor")
@@ -53,7 +50,6 @@ class AppPreferences(private val context: Context) {
     val configFlow: Flow<AppConfig> = context.dataStore.data.map { prefs ->
         AppConfig(
             serverUrl = prefs[Keys.SERVER_URL].orEmpty(),
-            clientToken = prefs[Keys.CLIENT_TOKEN].orEmpty(),
             deviceId = prefs[Keys.DEVICE_ID].orEmpty(),
             deviceName = prefs[Keys.DEVICE_NAME].orEmpty(),
             distributor = prefs[Keys.DISTRIBUTOR].orEmpty(),
@@ -72,7 +68,6 @@ class AppPreferences(private val context: Context) {
 
     suspend fun saveRegistration(
         serverUrl: String,
-        clientToken: String,
         deviceId: String,
         deviceName: String,
         distributor: String,
@@ -81,7 +76,6 @@ class AppPreferences(private val context: Context) {
     ) {
         context.dataStore.edit { prefs ->
             prefs[Keys.SERVER_URL] = serverUrl
-            prefs[Keys.CLIENT_TOKEN] = clientToken
             prefs[Keys.DEVICE_ID] = deviceId
             prefs[Keys.DEVICE_NAME] = deviceName
             prefs[Keys.DISTRIBUTOR] = distributor
@@ -117,7 +111,6 @@ class AppPreferences(private val context: Context) {
     suspend fun clearRegistration() {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.SERVER_URL)
-            prefs.remove(Keys.CLIENT_TOKEN)
             prefs.remove(Keys.DEVICE_ID)
             prefs.remove(Keys.DEVICE_NAME)
             prefs.remove(Keys.DISTRIBUTOR)

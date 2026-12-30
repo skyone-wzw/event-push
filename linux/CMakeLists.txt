@@ -31,6 +31,8 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 # Core static library shared by the app and unit tests (no GUI / KUnifiedPush dependency)
 add_library(eventpush_core STATIC
+    src/crypto/DeviceIdentityCrypto.h
+    src/crypto/DeviceIdentityCrypto.cpp
     src/crypto/WebPushCrypto.h
     src/crypto/WebPushCrypto.cpp
     src/data/prefs/AppPreferences.h

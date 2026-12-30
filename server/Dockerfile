@@ -28,6 +28,7 @@ RUN apk add --no-cache ca-certificates tzdata libgcc \
     && chown "${UID}:${GID}" /data
 
 COPY --from=builder /app/target/release/event-push-server /app/event-push-server
+RUN ln -s /app/event-push-server /usr/local/bin/event-push
 
 ENV LISTEN_ADDR="0.0.0.0:8080" \
     DATABASE_URL="sqlite:///data/event_push.db?mode=rwc" \

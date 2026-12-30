@@ -1,9 +1,13 @@
+#include "crypto/DeviceIdentityCrypto.h"
 #include "crypto/WebPushCrypto.h"
 
 #include <QByteArray>
 #include <QString>
+#include <QUrl>
 #include <QtTest>
 
+using EventPush::DeviceIdentityCrypto;
+using EventPush::DeviceIdentityKeyPair;
 using EventPush::WebPushCrypto;
 using EventPush::WebPushKeySet;
 
@@ -135,6 +139,75 @@ private Q_SLOTS:
 
         // Truncated payload rejected
         QVERIFY(!WebPushCrypto::decrypt(QByteArray(102, '\0'), *keysOpt).ok);
+    }
+
+    void generatedIdentityKeyPairHasValidSizes()
+    {
+        const auto kpOpt = DeviceIdentityCrypto::generateKeyPair();
+        QVERIFY(kpOpt.has_value());
+        QVERIFY(kpOpt->isValid());
+        QVERIFY(!kpOpt->publicKeyB64Url.contains(QLatin1Char('=')));
+        QVERIFY(!kpOpt->privateKeyB64Url.contains(QLatin1Char('=')));
+
+        const QByteArray pub = QByteArray::fromBase64(kpOpt->publicKeyB64Url.toLatin1(), QByteArray::Base64UrlEncoding);
+        const QByteArray priv = QByteArray::fromBase64(kpOpt->privateKeyB64Url.toLatin1(), QByteArray::Base64UrlEncoding);
+        QCOMPARE(pub.size(), 65);
+        QCOMPARE(static_cast<unsigned char>(pub[0]), static_cast<unsigned char>(0x04));
+        QCOMPARE(priv.size(), 32);
+    }
+
+    void matchesRustRfc9421CrossPlatformVector()
+    {
+        const DeviceIdentityKeyPair kp{
+            QStringLiteral("BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"),
+            QStringLiteral("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"),
+        };
+        const QUrl url(QStringLiteral("https://push.example.com:8080/api/v1/client/devices/dev-123"));
+        const QByteArray body(R"({"enabled":false})");
+        const auto signedHdrs = DeviceIdentityCrypto::signHttpRequest(
+            QStringLiteral("PATCH"),
+            url,
+            body,
+            kp,
+            QStringLiteral("dev-123"),
+            1735519600ULL,
+            QStringLiteral("AAAAAAAAAAAAAAAAAAAAAA"));
+        QVERIFY2(signedHdrs.ok, qPrintable(signedHdrs.error));
+
+        const QByteArray expectedDigest = "sha-256=:Ws8/93tEIGd7WSMHHzA/rKunqSc6NGKEpmeidd8yUUY=:";
+        const QByteArray expectedSigInput =
+            R"(sig1=("@method" "@authority" "@path" "content-digest");created=1735519600;nonce="AAAAAAAAAAAAAAAAAAAAAA";alg="ecdsa-p256-sha256";keyid="dev-123")";
+        const QByteArray expectedRustSig =
+            "sig1=:EhZx9cgg2dHrs8Gb6mHlgpVTw1rTIizNCaHgtbidWBbgUD/1N+YPUxeOq0r1BGO11JNvSijJpQus+56VgedfDQ==:";
+        const QByteArray expectedBase =
+            "\"@method\": PATCH\n"
+            "\"@authority\": push.example.com:8080\n"
+            "\"@path\": /api/v1/client/devices/dev-123\n"
+            "\"content-digest\": sha-256=:Ws8/93tEIGd7WSMHHzA/rKunqSc6NGKEpmeidd8yUUY=:\n"
+            "\"@signature-params\": (\"@method\" \"@authority\" \"@path\" \"content-digest\");created=1735519600;nonce=\"AAAAAAAAAAAAAAAAAAAAAA\";alg=\"ecdsa-p256-sha256\";keyid=\"dev-123\"";
+
+        QCOMPARE(signedHdrs.contentDigest, expectedDigest);
+        QCOMPARE(signedHdrs.signatureInput, expectedSigInput);
+        QCOMPARE(signedHdrs.signatureBase, expectedBase);
+        QVERIFY(DeviceIdentityCrypto::verifyRawSignature(expectedBase, expectedRustSig, kp.publicKeyB64Url));
+        QVERIFY(DeviceIdentityCrypto::verifyRawSignature(signedHdrs.signatureBase, signedHdrs.signature, kp.publicKeyB64Url));
+    }
+
+    void identitySignatureRoundTripAndTamperRejection()
+    {
+        const auto kpOpt = DeviceIdentityCrypto::generateKeyPair();
+        const auto otherOpt = DeviceIdentityCrypto::generateKeyPair();
+        QVERIFY(kpOpt.has_value());
+        QVERIFY(otherOpt.has_value());
+
+        const QUrl getUrl(QStringLiteral("https://push.example.com/api/v1/client/devices/dev-1"));
+        const auto getSigned = DeviceIdentityCrypto::signHttpRequest(
+            QStringLiteral("GET"), getUrl, std::nullopt, *kpOpt, QStringLiteral("dev-1"));
+        QVERIFY2(getSigned.ok, qPrintable(getSigned.error));
+        QVERIFY(getSigned.contentDigest.isEmpty());
+        QVERIFY(DeviceIdentityCrypto::verifyRawSignature(getSigned.signatureBase, getSigned.signature, kpOpt->publicKeyB64Url));
+        QVERIFY(!DeviceIdentityCrypto::verifyRawSignature(getSigned.signatureBase, getSigned.signature, otherOpt->publicKeyB64Url));
+        QVERIFY(!DeviceIdentityCrypto::verifyRawSignature(getSigned.signatureBase + "x", getSigned.signature, kpOpt->publicKeyB64Url));
     }
 };
 

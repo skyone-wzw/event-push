@@ -50,7 +50,6 @@ class EventPushService : PushService() {
                 }
                 val result = container.apiClient.updateDevice(
                     baseUrl = config.serverUrl,
-                    token = config.clientToken,
                     deviceId = config.deviceId,
                     patch = UpdateDeviceRequest(
                         endpoint = url,

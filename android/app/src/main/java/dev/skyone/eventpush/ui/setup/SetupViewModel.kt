@@ -30,7 +30,7 @@ enum class SetupStep {
 data class SetupUiState(
     val step: SetupStep = SetupStep.AUTH,
     val serverUrl: String = "",
-    val token: String = "",
+    val pairingCode: String = "",
     val deviceName: String = Build.MODEL.orEmpty().ifBlank { "Android" },
     val distributors: List<DistributorItem> = emptyList(),
     val selectedDistributor: String? = null,
@@ -48,8 +48,8 @@ class SetupViewModel(
         _uiState.update { it.copy(serverUrl = value, errorMessage = null) }
     }
 
-    fun updateToken(value: String) {
-        _uiState.update { it.copy(token = value, errorMessage = null) }
+    fun updatePairingCode(value: String) {
+        _uiState.update { it.copy(pairingCode = value, errorMessage = null) }
     }
 
     fun updateDeviceName(value: String) {
@@ -64,18 +64,16 @@ class SetupViewModel(
         _uiState.update { it.copy(step = SetupStep.AUTH, errorMessage = null) }
     }
 
-    fun verifyAndProceed(context: Context) {
-        val state = _uiState.value
-        val rawUrl = state.serverUrl.trim()
-        val token = state.token.trim()
-        if (rawUrl.isEmpty() || token.isEmpty()) {
-            _uiState.update { it.copy(errorMessage = "请填写服务器地址和访问令牌") }
+    fun connectAndProceed(context: Context) {
+        val rawUrl = _uiState.value.serverUrl.trim()
+        if (rawUrl.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "请填写服务器地址") }
             return
         }
 
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
-            val result = container.apiClient.verifyAuth(rawUrl, token)
+            val result = container.apiClient.checkHealth(rawUrl)
             result.fold(
                 onSuccess = {
                     val normalized = GatewayApiClient.normalizeBaseUrl(rawUrl)
@@ -98,7 +96,7 @@ class SetupViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = error.message ?: "验证失败",
+                            errorMessage = error.message ?: "无法连接服务器",
                         )
                     }
                 },
@@ -118,8 +116,13 @@ class SetupViewModel(
 
     fun registerDevice(context: Context, onSuccess: () -> Unit) {
         val state = _uiState.value
+        val pairingCode = state.pairingCode.trim()
         val deviceName = state.deviceName.trim()
         val distributor = state.selectedDistributor
+        if (pairingCode.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "请填写配对码") }
+            return
+        }
         if (deviceName.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "请填写设备名称") }
             return
@@ -154,14 +157,16 @@ class SetupViewModel(
                     return@launch
                 }
 
+                val identityPublicKey = container.identitySigner.generateKeyPair()
                 val response = container.apiClient.registerDevice(
                     baseUrl = state.serverUrl,
-                    token = state.token.trim(),
                     body = RegisterDeviceRequest(
+                        pairingCode = pairingCode,
                         name = deviceName,
                         endpoint = registeredEndpoint.url,
                         p256dh = registeredEndpoint.p256dh,
                         auth = registeredEndpoint.auth,
+                        identityPublicKey = identityPublicKey,
                         distributor = distributor,
                     ),
                 )
@@ -170,17 +175,23 @@ class SetupViewModel(
                     onSuccess = { registered ->
                         container.preferences.saveRegistration(
                             serverUrl = state.serverUrl,
-                            clientToken = state.token.trim(),
                             deviceId = registered.deviceId,
                             deviceName = deviceName,
                             distributor = distributor,
                             endpoint = registeredEndpoint.url,
                             enabled = registered.enabled,
                         )
-                        _uiState.update { it.copy(isLoading = false, errorMessage = null) }
+                        _uiState.update {
+                            it.copy(
+                                pairingCode = "",
+                                isLoading = false,
+                                errorMessage = null,
+                            )
+                        }
                         onSuccess()
                     },
                     onFailure = { error ->
+                        runCatching { container.identitySigner.deleteKeyPair() }
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
@@ -191,6 +202,7 @@ class SetupViewModel(
                 )
             } catch (e: Exception) {
                 container.registrationCoordinator.clear()
+                runCatching { container.identitySigner.deleteKeyPair() }
                 _uiState.update {
                     it.copy(isLoading = false, errorMessage = e.message ?: "注册失败")
                 }
