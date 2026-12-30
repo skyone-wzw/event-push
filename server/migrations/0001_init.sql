@@ -28,3 +28,13 @@ CREATE TABLE IF NOT EXISTS pairing_codes (
 
 CREATE INDEX IF NOT EXISTS idx_pairing_codes_active
     ON pairing_codes(used_at, expires_at);
+
+CREATE TABLE IF NOT EXISTS sender_tokens (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL UNIQUE,
+    token_hash TEXT NOT NULL UNIQUE,
+    allowed_types TEXT,
+    expires_at INTEGER,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+);

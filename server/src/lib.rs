@@ -9,6 +9,7 @@ pub mod models;
 pub mod pairing;
 pub mod pusher;
 pub mod routes;
+pub mod sender_token;
 
 pub fn init_rustls_crypto_provider() {
     // rustls >= 0.23.48 marks ring::default_provider deprecated because ring lacks post-quantum algorithms.

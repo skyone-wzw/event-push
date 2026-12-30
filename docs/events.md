@@ -1,6 +1,13 @@
 # 事件格式与推送示例
 
-向 EventPush 网关的 `POST /api/v1/events` 提交 JSON 对象。以下示例使用本机网关，运行前将 `<INGEST_TOKEN>` 替换为网关配置的上游令牌。
+向 EventPush 网关的 `POST /api/v1/events` 提交 JSON 对象。以下示例使用本机网关，运行前先在网关创建发送令牌，并将 `<SENDER_TOKEN>` 替换为生成的明文令牌：
+
+```bash
+# 默认不过期、允许全部事件类型
+event-push sender-token add --name monitor
+# 或指定有效期与允许的事件类型
+event-push sender-token add --name backup-cron --expires 1year --allow-type 1,2,3,4
+```
 
 ## 请求字段
 
@@ -18,7 +25,7 @@
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/v1/events \
-  -H "Authorization: Bearer <INGEST_TOKEN>" \
+  -H "Authorization: Bearer <SENDER_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "type": 1,
@@ -56,7 +63,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/events \
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/v1/events \
-  -H "Authorization: Bearer <INGEST_TOKEN>" \
+  -H "Authorization: Bearer <SENDER_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "type": 2,
@@ -79,7 +86,12 @@ curl -X POST http://127.0.0.1:8080/api/v1/events \
 
 网关返回事件 ID（`event_id`）、已启用设备数（`total_devices`）、成功数（`succeeded`）和失败数（`failed`）。推送端点返回 HTTP 2xx 即计为成功。
 
-如果封装后的负载超过 3993 字节上限，网关返回 `413 Payload Too Large` 且不会投递给任何设备。
+常见错误状态码：
+
+- `401 Unauthorized`：缺少令牌、格式错误、令牌不存在、已吊销或已过期。
+- `403 Forbidden`：令牌无权发送请求体指定的事件 `type`。
+- `400 Bad Request`：`type` 不是正整数或请求参数不合法。
+- `413 Payload Too Large`：封装后的负载超过 3993 字节上限（不会投递给任何设备）。
 
 如果 `failed` 大于 0，在 `results` 数组中查找 `ok` 为 `false` 的记录。`device_id` 标识投递失败的设备，`error` 说明失败原因。如果端点返回了 HTTP 响应，`status_code` 会给出状态码。
 

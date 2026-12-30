@@ -37,6 +37,17 @@ pub struct PairingCodeRecord {
     pub created_at: i64,
 }
 
+#[derive(Clone, Debug, FromRow)]
+pub struct SenderTokenRecord {
+    pub id: String,
+    pub name: String,
+    pub token_hash: String,
+    pub allowed_types: Option<String>,
+    pub expires_at: Option<i64>,
+    pub created_at: i64,
+    pub last_used_at: Option<i64>,
+}
+
 impl From<DeviceRecord> for DeviceInfoResponse {
     fn from(r: DeviceRecord) -> Self {
         Self {
@@ -320,6 +331,137 @@ impl DeviceRepository {
         .await
         {
             tracing::warn!(device_id = id, error = ?err, "failed to record push result");
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct SenderTokenRepository {
+    pool: SqlitePool,
+}
+
+impl SenderTokenRepository {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+
+    pub async fn create(
+        &self,
+        name: &str,
+        token_hash: &str,
+        allowed_types: Option<&str>,
+        expires_at: Option<i64>,
+    ) -> AppResult<SenderTokenRecord> {
+        let id = Uuid::new_v4().to_string();
+        let now = Utc::now().timestamp_millis();
+
+        let insert_res = sqlx::query(
+            r#"
+            INSERT INTO sender_tokens (id, name, token_hash, allowed_types, expires_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(&id)
+        .bind(name)
+        .bind(token_hash)
+        .bind(allowed_types)
+        .bind(expires_at)
+        .bind(now)
+        .execute(&self.pool)
+        .await;
+
+        if let Err(err) = insert_res {
+            if let sqlx::Error::Database(ref db_err) = err
+                && db_err.is_unique_violation()
+            {
+                let msg = if db_err.message().contains("sender_tokens.token_hash") {
+                    "sender token hash already exists".to_string()
+                } else {
+                    format!("sender token name '{name}' already exists")
+                };
+                return Err(crate::app_error!(AppErrorType::Validation, msg));
+            }
+            return Err(err.into());
+        }
+
+        let record = sqlx::query_as::<_, SenderTokenRecord>(
+            r#"
+            SELECT id, name, token_hash, allowed_types, expires_at, created_at, last_used_at
+            FROM sender_tokens
+            WHERE id = ?
+            "#,
+        )
+        .bind(&id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(record)
+    }
+
+    pub async fn find_by_hash(&self, token_hash: &str) -> AppResult<Option<SenderTokenRecord>> {
+        let record = sqlx::query_as::<_, SenderTokenRecord>(
+            r#"
+            SELECT id, name, token_hash, allowed_types, expires_at, created_at, last_used_at
+            FROM sender_tokens
+            WHERE token_hash = ?
+            "#,
+        )
+        .bind(token_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(record)
+    }
+
+    pub async fn list(&self) -> AppResult<Vec<SenderTokenRecord>> {
+        let records = sqlx::query_as::<_, SenderTokenRecord>(
+            r#"
+            SELECT id, name, token_hash, allowed_types, expires_at, created_at, last_used_at
+            FROM sender_tokens
+            ORDER BY created_at ASC
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(records)
+    }
+
+    pub async fn delete_by_name_or_id(&self, target: &str) -> AppResult<Option<SenderTokenRecord>> {
+        let mut tx = self.pool.begin().await?;
+        let record = sqlx::query_as::<_, SenderTokenRecord>(
+            r#"
+            SELECT id, name, token_hash, allowed_types, expires_at, created_at, last_used_at
+            FROM sender_tokens
+            WHERE name = ? OR id = ?
+            LIMIT 1
+            "#,
+        )
+        .bind(target)
+        .bind(target)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        if let Some(ref found) = record {
+            sqlx::query("DELETE FROM sender_tokens WHERE id = ?")
+                .bind(&found.id)
+                .execute(&mut *tx)
+                .await?;
+        }
+
+        tx.commit().await?;
+        Ok(record)
+    }
+
+    pub async fn touch_last_used(&self, id: &str) {
+        let now = Utc::now().timestamp_millis();
+        if let Err(err) = sqlx::query("UPDATE sender_tokens SET last_used_at = ? WHERE id = ?")
+            .bind(now)
+            .bind(id)
+            .execute(&self.pool)
+            .await
+        {
+            tracing::warn!(token_id = id, error = ?err, "failed to update sender token last_used_at");
         }
     }
 }

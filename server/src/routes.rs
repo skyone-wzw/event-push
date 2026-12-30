@@ -2,7 +2,7 @@ use crate::app_error;
 use crate::auth::IngestAuth;
 use crate::config::Config;
 use crate::crypto::decode_identity_public_key;
-use crate::db::{DeviceRecord, DeviceRepository};
+use crate::db::{DeviceRecord, DeviceRepository, SenderTokenRepository};
 use crate::error::{AppErrorResultExt, AppErrorType, AppResult};
 use crate::http_sig::{
     NonceCache, PAIRING_KEY_ID, extract_signature_headers, verify_http_signature,
@@ -31,14 +31,15 @@ const MAX_CLIENT_BODY_BYTES: usize = 64 * 1024;
 pub struct AppState {
     pub config: Arc<Config>,
     pub repo: DeviceRepository,
+    pub sender_tokens: SenderTokenRepository,
     pub pusher: Arc<Pusher>,
     pub rate_limiter: Arc<PairingRateLimiter>,
     pub nonce_cache: Arc<NonceCache>,
 }
 
-impl AsRef<str> for AppState {
-    fn as_ref(&self) -> &str {
-        self.config.ingest_token.as_str()
+impl AsRef<SenderTokenRepository> for AppState {
+    fn as_ref(&self) -> &SenderTokenRepository {
+        &self.sender_tokens
     }
 }
 
@@ -201,11 +202,20 @@ async fn delete_device(
 }
 
 async fn ingest_event(
-    _auth: IngestAuth,
+    auth: IngestAuth,
     State(state): State<AppState>,
     Json(req): Json<IngestEventRequest>,
 ) -> AppResult<Json<BroadcastResponse>> {
     let envelope = req.into_envelope()?;
+    auth.authorize_event_type(envelope.kind)?;
+    state.sender_tokens.touch_last_used(&auth.token_id).await;
+    tracing::info!(
+        sender_token_id = %auth.token_id,
+        sender_token_name = %auth.token_name,
+        event_id = %envelope.id,
+        event_type = envelope.kind,
+        "accepted event from sender"
+    );
     let summary = state.pusher.broadcast(&state.repo, &envelope).await?;
     Ok(Json(summary))
 }

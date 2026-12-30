@@ -8,7 +8,6 @@ use std::str::FromStr;
 pub struct Config {
     pub listen_addr: SocketAddr,
     pub database_url: String,
-    pub ingest_token: String,
     pub client_ip_source: ClientIpSource,
     pub push_timeout_secs: u64,
     pub push_max_concurrency: usize,
@@ -31,7 +30,6 @@ impl Config {
             .with_context(|| format!("invalid LISTEN_ADDR: {listen_addr_raw}"))?;
 
         let database_url = Self::database_url_from_env();
-        let ingest_token = required_non_empty("INGEST_TOKEN")?;
 
         let client_ip_source_raw =
             env::var("CLIENT_IP_SOURCE").unwrap_or_else(|_| "ConnectInfo".to_string());
@@ -59,17 +57,9 @@ impl Config {
         Ok(Self {
             listen_addr,
             database_url,
-            ingest_token,
             client_ip_source,
             push_timeout_secs,
             push_max_concurrency,
         })
-    }
-}
-
-fn required_non_empty(name: &str) -> anyhow::Result<String> {
-    match env::var(name) {
-        Ok(value) if !value.trim().is_empty() => Ok(value),
-        _ => bail!("missing required environment variable: {name}"),
     }
 }

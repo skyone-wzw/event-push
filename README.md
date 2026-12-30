@@ -2,59 +2,8 @@
 
 EventPush 是面向内部服务的通知系统。上游服务向 Rust 事件网关提交 JSON 事件，网关为每台已启用的设备单独加密，通过 UnifiedPush 将消息投递到 Android 或 Linux 客户端。
 
-[消息类型、字段说明与 curl 示例](docs/events.md)
-
-## 数据传输时序
-
-```mermaid
-sequenceDiagram
-    participant A as 管理员
-    participant G as Rust 事件网关
-    participant C as EventPush 客户端
-    participant D as 本机分发器
-    participant P as 推送服务（如 ntfy）
-    participant S as 上游服务
-
-    Note over A,C: 首次绑定设备
-    A->>G: event-push pair --expires 5m
-    G-->>A: 输出一次性配对码
-    C->>G: GET /health（检测连通性）
-    G-->>C: 200 OK
-    A->>C: 输入配对码、设备名称并选择推送服务
-    C->>C: 生成独立身份密钥对（ECDSA P-256）
-    C->>D: 申请推送端点
-    D-->>C: 返回端点 URL
-    C->>C: 生成 RFC 8291 推送密钥对与 auth
-    C->>G: POST /api/v1/client/devices<br/>配对码、身份公钥、推送订阅与 RFC 9421 签名
-    G->>G: 校验签名并在事务内原子消费配对码<br/>写入设备信息至 SQLite
-    G-->>C: 返回设备 ID 和启用状态
-    C->>C: 丢弃配对码，保存设备 ID 与身份私钥
-
-    Note over C,G: 日常设备管理（GET / PATCH / DELETE）
-    C->>G: 请求携带 RFC 9421 签名（keyid = device_id）
-    G->>G: 查询身份公钥、验签并校验设备归属
-    G-->>C: 返回操作结果
-
-    Note over S,C: 事件推送
-    S->>G: POST /api/v1/events<br/>INGEST_TOKEN 和事件 JSON
-    G->>G: 鉴权、补充 id（UUID v7）与 timestamp<br/>封装帧（JSON / Brotli JSON）并透传 payload
-    G->>G: 查询已启用的设备（超 3993 字节返回 413）
-    Note over G,P: 网关并发投递，以下以一台设备为例
-    G->>G: 用设备公钥和 auth 按 RFC 8291<br/>（aes128gcm）加密
-    G->>P: 向设备端点 POST<br/>二进制密文（Content-Encoding: aes128gcm）
-    par 网关统计投递结果
-        P-->>G: 返回 HTTP 状态码
-        G->>G: 记录并汇总各设备的结果
-        G-->>S: 返回事件 ID、成功数、<br/>失败数和设备明细
-    and 客户端接收消息
-        P->>D: 推送密文
-        D->>C: 转交密文
-        C->>C: 解密并校验认证标签<br/>解包（必要时 Brotli 解压）<br/>校验事件并在本地去重保存
-        C->>C: 按提醒设置显示新消息通知
-    end
-```
-
-网关收到推送端点的 HTTP 2xx 响应即计为成功。网关不会等待客户端确认收件。
+- [数据传输时序](docs/sequence.md)
+- [消息类型、字段说明与 curl 示例](docs/events.md)
 
 ## Rust 事件网关（`server/`）
 
@@ -64,7 +13,6 @@ sequenceDiagram
 
 | 变量名 | 必填 | 默认值 | 说明 |
 | :--- | :---: | :--- | :--- |
-| `INGEST_TOKEN` | 是 | - | 上游服务提交事件鉴权令牌 |
 | `LISTEN_ADDR` | 否 | `0.0.0.0:8080` | 监听地址 |
 | `DATABASE_URL` | 否 | `sqlite://data/event_push.db?mode=rwc` | SQLite 数据库连接串 |
 | `CLIENT_IP_SOURCE` | 否 | `ConnectInfo` | 客户端 IP 提取方式（`axum-client-ip`，如 `ConnectInfo`、`XRealIp`、`RightmostXForwardedFor`、`CfConnectingIp`） |
@@ -77,7 +25,6 @@ sequenceDiagram
 ```bash
 cd server
 cp .env.example .env
-# 编辑 .env 设置 INGEST_TOKEN
 cargo run --release
 ```
 
@@ -87,6 +34,24 @@ cargo run --release
 cargo run --release -- pair --expires 5m
 # 容器部署环境：
 docker compose exec event-push-server event-push pair --expires 5m
+```
+
+管理上游发送令牌（`add` 默认不过期、允许全部消息类型；数据库仅保存 SHA-512 摘要，明文仅创建时输出一次）：
+
+```bash
+# 创建默认令牌（不过期 + 全部消息类型）
+cargo run --release -- sender-token add --name monitor
+# 创建带有效期和类型限制的令牌
+cargo run --release -- sender-token add --name backup-cron --expires 1year --allow-type 1,2,3,4
+# 查看令牌列表
+cargo run --release -- sender-token list
+# 吊销并删除令牌（支持名称或 ID，删除后同名可重新创建）
+cargo run --release -- sender-token revoke backup-cron
+
+# 容器部署环境：
+docker compose exec event-push-server event-push sender-token add --name monitor
+docker compose exec event-push-server event-push sender-token list
+docker compose exec event-push-server event-push sender-token revoke monitor
 ```
 
 运行测试：
@@ -102,7 +67,7 @@ cargo test
 
 ```bash
 cp .env.example .env
-# 编辑 .env 设置 INGEST_TOKEN（反代部署时按需设置 CLIENT_IP_SOURCE）
+# 反代部署时按需编辑 .env 设置 CLIENT_IP_SOURCE
 docker compose up -d --build
 ```
 
@@ -122,7 +87,7 @@ docker compose logs -f event-push-server
 | `GET` | `/api/v1/client/devices/{id}` | RFC 9421 签名（`keyid={id}`） | 查询设备信息 |
 | `PATCH` | `/api/v1/client/devices/{id}` | RFC 9421 签名（`keyid={id}`） | 更新设备（`enabled`, `endpoint`, `name`, `p256dh` + `auth`, `distributor`） |
 | `DELETE` | `/api/v1/client/devices/{id}` | RFC 9421 签名（`keyid={id}`） | 注销并删除设备 |
-| `POST` | `/api/v1/events` | `Bearer INGEST_TOKEN` | 提交事件并广播至所有启用设备 |
+| `POST` | `/api/v1/events` | `Bearer <sender_token>` | 提交事件并广播至所有启用设备 |
 
 ## Android 客户端（`android/`）
 

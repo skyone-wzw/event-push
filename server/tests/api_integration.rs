@@ -8,7 +8,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::Utc;
 use event_push_server::config::Config;
 use event_push_server::crypto::decrypt_payload;
-use event_push_server::db::{DeviceRepository, init_pool};
+use event_push_server::db::{DeviceRepository, SenderTokenRepository, init_pool};
+use event_push_server::error::AppErrorType;
 use event_push_server::frame::{PayloadFormat, decode_envelope};
 use event_push_server::http_sig::{NonceCache, PAIRING_KEY_ID, sign_request_headers};
 use event_push_server::pairing::{
@@ -16,6 +17,9 @@ use event_push_server::pairing::{
 };
 use event_push_server::pusher::Pusher;
 use event_push_server::routes::{AppState, build_router};
+use event_push_server::sender_token::{
+    generate_sender_token, hash_sender_token, serialize_allowed_types,
+};
 use http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -28,7 +32,6 @@ use web_push_native::p256::SecretKey;
 use web_push_native::p256::elliptic_curve::Generate;
 use web_push_native::p256::elliptic_curve::sec1::ToSec1Point;
 
-const INGEST_TOKEN: &str = "test-ingest-token";
 const TEST_HOST: &str = "push.example.com:8080";
 
 #[derive(Clone, Debug)]
@@ -81,26 +84,43 @@ fn generate_device_keys() -> DeviceKeys {
     }
 }
 
-async fn setup_app() -> (Router, DeviceRepository) {
+async fn setup_app() -> (Router, DeviceRepository, SenderTokenRepository) {
     let config = Arc::new(Config {
         listen_addr: "127.0.0.1:0".parse().unwrap(),
         database_url: "sqlite::memory:".to_string(),
-        ingest_token: INGEST_TOKEN.to_string(),
         client_ip_source: ClientIpSource::ConnectInfo,
         push_timeout_secs: 5,
         push_max_concurrency: 8,
     });
     let pool = init_pool(&config.database_url).await.expect("init db");
-    let repo = DeviceRepository::new(pool);
+    let repo = DeviceRepository::new(pool.clone());
+    let sender_tokens = SenderTokenRepository::new(pool);
     let pusher = Arc::new(Pusher::new(5, 8).expect("pusher"));
     let router = build_router(AppState {
         config,
         repo: repo.clone(),
+        sender_tokens: sender_tokens.clone(),
         pusher,
         rate_limiter: Arc::new(PairingRateLimiter::new()),
         nonce_cache: Arc::new(NonceCache::new()),
     });
-    (router, repo)
+    (router, repo, sender_tokens)
+}
+
+async fn create_sender_token(
+    repo: &SenderTokenRepository,
+    name: &str,
+    allowed_types: Option<&[u32]>,
+    expires_in_ms: Option<i64>,
+) -> String {
+    let raw_token = generate_sender_token().expect("generate sender token");
+    let token_hash = hash_sender_token(&raw_token);
+    let allowed_json = serialize_allowed_types(allowed_types).expect("serialize allowed types");
+    let expires_at = expires_in_ms.map(|delta| Utc::now().timestamp_millis() + delta);
+    repo.create(name, &token_hash, allowed_json.as_deref(), expires_at)
+        .await
+        .expect("insert sender token");
+    raw_token
 }
 
 async fn create_pairing_code(repo: &DeviceRepository, expires_in_ms: i64, max_attempts: i64) -> String {
@@ -244,7 +264,7 @@ async fn json_body(response: axum::response::Response) -> Value {
 
 #[tokio::test]
 async fn ingest_auth_and_health_checks() {
-    let (app, _) = setup_app().await;
+    let (app, _, sender_tokens) = setup_app().await;
 
     let res = app
         .clone()
@@ -282,11 +302,187 @@ async fn ingest_auth_and_health_checks() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+    // Invalid scheme / empty bearer / unknown token / expired token -> 401
+    let expired_token = create_sender_token(&sender_tokens, "expired-job", None, Some(-1_000)).await;
+    for auth_header in [
+        "Basic abc123".to_string(),
+        "Bearer ".to_string(),
+        "Bearer ep_st_unknown".to_string(),
+        format!("Bearer {expired_token}"),
+    ] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/events")
+                    .header(header::AUTHORIZATION, &auth_header)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({"type":1,"payload":{"title":"t","body":"b"}}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            StatusCode::UNAUTHORIZED,
+            "expected 401 for Authorization: {auth_header}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn sender_token_permissions_digest_storage_uniqueness_and_revoke() {
+    let (app, _, sender_tokens) = setup_app().await;
+
+    // 1. Default token: never expires, all types allowed, stored only as SHA-512 digest.
+    let full_token = create_sender_token(&sender_tokens, "monitor", None, None).await;
+    let stored = sender_tokens
+        .find_by_hash(&hash_sender_token(&full_token))
+        .await
+        .unwrap()
+        .expect("stored record");
+    assert_eq!(stored.token_hash.len(), 128);
+    assert_ne!(stored.token_hash, full_token);
+    assert!(stored.last_used_at.is_none());
+    assert!(sender_tokens.find_by_hash(&full_token).await.unwrap().is_none());
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {full_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"type":99,"source":"custom","payload":{"k":"v"}}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let after = sender_tokens
+        .find_by_hash(&hash_sender_token(&full_token))
+        .await
+        .unwrap()
+        .expect("stored record after use");
+    assert!(after.last_used_at.is_some());
+
+    // 2. Duplicate name rejected.
+    let dup_hash = hash_sender_token(&generate_sender_token().unwrap());
+    let dup_err = sender_tokens
+        .create("monitor", &dup_hash, None, None)
+        .await
+        .expect_err("duplicate name must fail");
+    assert_eq!(dup_err.error_type, AppErrorType::Validation);
+
+    // 3. Restricted token: allows [1, 2], forbids 3 (403), rejects type 0 (400).
+    let restricted_token =
+        create_sender_token(&sender_tokens, "backup-cron", Some(&[1, 2]), Some(3_600_000)).await;
+    for allowed_type in [1, 2] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/events")
+                    .header(header::AUTHORIZATION, format!("Bearer {restricted_token}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({"type":allowed_type,"payload":{"body":"ok"}}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+    }
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {restricted_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"type":3,"payload":{"body":"denied"}}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {restricted_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"type":0,"payload":{}}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+
+    // 4. Revoke invalidates token immediately and frees the name for re-creation.
+    let revoked = sender_tokens
+        .delete_by_name_or_id("backup-cron")
+        .await
+        .unwrap()
+        .expect("revoked record");
+    assert_eq!(revoked.name, "backup-cron");
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {restricted_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"type":1,"payload":{"body":"revoked"}}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+    let recreated_token = create_sender_token(&sender_tokens, "backup-cron", None, None).await;
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {recreated_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"type":3,"payload":{"body":"recreated"}}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
 }
 
 #[tokio::test]
 async fn pairing_code_single_use_pop_expiration_and_rate_limits() {
-    let (app, repo) = setup_app().await;
+    let (app, repo, _) = setup_app().await;
     let keys = generate_device_keys();
     let wrong_keys = generate_device_keys();
     let ip1 = IpAddr::V4(Ipv4Addr::new(10, 1, 0, 1));
@@ -442,7 +638,7 @@ async fn pairing_code_single_use_pop_expiration_and_rate_limits() {
 
 #[tokio::test]
 async fn device_crud_and_cross_device_isolation() {
-    let (app, repo) = setup_app().await;
+    let (app, repo, _) = setup_app().await;
     let keys_a = generate_device_keys();
     let keys_b = generate_device_keys();
     let keys_a_new = generate_device_keys();
@@ -605,7 +801,8 @@ async fn device_crud_and_cross_device_isolation() {
 
 #[tokio::test]
 async fn broadcast_encrypts_per_device_and_skips_disabled() {
-    let (app, repo) = setup_app().await;
+    let (app, repo, sender_tokens) = setup_app().await;
+    let ingest_token = create_sender_token(&sender_tokens, "ci-sender", None, None).await;
     let (mock_base, captured) = start_mock_push_server().await;
 
     let k1 = generate_device_keys();
@@ -640,7 +837,7 @@ async fn broadcast_encrypts_per_device_and_skips_disabled() {
             Request::builder()
                 .method("POST")
                 .uri("/api/v1/events")
-                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({
@@ -709,7 +906,8 @@ async fn broadcast_encrypts_per_device_and_skips_disabled() {
 
 #[tokio::test]
 async fn broadcast_large_backup_report_uses_brotli_and_passes_payload_verbatim() {
-    let (app, repo) = setup_app().await;
+    let (app, repo, sender_tokens) = setup_app().await;
+    let ingest_token = create_sender_token(&sender_tokens, "backup-sender", None, None).await;
     let (mock_base, captured) = start_mock_push_server().await;
     let keys = generate_device_keys();
 
@@ -740,7 +938,7 @@ async fn broadcast_large_backup_report_uses_brotli_and_passes_payload_verbatim()
             Request::builder()
                 .method("POST")
                 .uri("/api/v1/events")
-                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({
@@ -774,7 +972,8 @@ async fn broadcast_large_backup_report_uses_brotli_and_passes_payload_verbatim()
 
 #[tokio::test]
 async fn gateway_passes_unknown_type_verbatim_and_rejects_invalid_or_oversized_events() {
-    let (app, repo) = setup_app().await;
+    let (app, repo, sender_tokens) = setup_app().await;
+    let ingest_token = create_sender_token(&sender_tokens, "test-sender", None, None).await;
     let (mock_base, captured) = start_mock_push_server().await;
     let keys = generate_device_keys();
     let _id = register_device_helper(&app, &repo, "dev", &format!("{mock_base}/u"), &keys).await;
@@ -787,7 +986,7 @@ async fn gateway_passes_unknown_type_verbatim_and_rejects_invalid_or_oversized_e
             Request::builder()
                 .method("POST")
                 .uri("/api/v1/events")
-                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({
@@ -818,7 +1017,7 @@ async fn gateway_passes_unknown_type_verbatim_and_rejects_invalid_or_oversized_e
             Request::builder()
                 .method("POST")
                 .uri("/api/v1/events")
-                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(json!({ "type": 0, "payload": {} }).to_string()))
                 .unwrap(),
@@ -839,7 +1038,7 @@ async fn gateway_passes_unknown_type_verbatim_and_rejects_invalid_or_oversized_e
                 Request::builder()
                     .method("POST")
                     .uri("/api/v1/events")
-                    .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                    .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(bad.to_string()))
                     .unwrap(),
@@ -866,7 +1065,7 @@ async fn gateway_passes_unknown_type_verbatim_and_rejects_invalid_or_oversized_e
             Request::builder()
                 .method("POST")
                 .uri("/api/v1/events")
-                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({ "type": 1, "payload": { "body": noise } }).to_string(),
