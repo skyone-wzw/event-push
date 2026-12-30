@@ -65,12 +65,15 @@ ColumnLayout {
 
     ListView {
         id: listView
+        readonly property bool needsScrollBar: contentHeight > height
+
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.rightMargin: needsScrollBar ? -Theme.margin : 0
         clip: true
         spacing: Theme.margin
         model: appController.plainTextModel
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: ScrollBar { id: verticalBar }
 
         SecondaryLabel {
             visible: listView.count === 0
@@ -89,7 +92,7 @@ ColumnLayout {
             required property string copyText
             readonly property bool expanded: Boolean(root.expandedIds[row.id])
 
-            width: listView.width
+            width: listView.width - (listView.needsScrollBar ? verticalBar.width + Theme.smallSpacing : 0)
             interactive: true
             highlighted: appController.highlightMessageId === row.id
             onClicked: {

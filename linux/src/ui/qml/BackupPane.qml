@@ -96,12 +96,15 @@ ColumnLayout {
 
     ListView {
         id: listView
+        readonly property bool needsScrollBar: contentHeight > height
+
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.rightMargin: needsScrollBar ? -Theme.margin : 0
         clip: true
         spacing: Theme.margin
         model: appController.backupReportModel
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: ScrollBar { id: verticalBar }
 
         SecondaryLabel {
             visible: listView.count === 0
@@ -130,7 +133,7 @@ ColumnLayout {
             readonly property bool expanded: Boolean(root.expandedIds[report.id])
             readonly property int visibleTasks: expanded || tasks.length <= 5 ? tasks.length : 4
 
-            width: listView.width
+            width: listView.width - (listView.needsScrollBar ? verticalBar.width + Theme.smallSpacing : 0)
             interactive: true
             highlighted: appController.highlightMessageId === report.id
             onClicked: {
