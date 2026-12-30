@@ -36,6 +36,7 @@ data class SetupUiState(
     val selectedDistributor: String? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val pendingCleartextUrl: String? = null,
 )
 
 class SetupViewModel(
@@ -45,7 +46,15 @@ class SetupViewModel(
     val uiState: StateFlow<SetupUiState> = _uiState.asStateFlow()
 
     fun updateServerUrl(value: String) {
-        _uiState.update { it.copy(serverUrl = value, errorMessage = null) }
+        _uiState.update { it.copy(serverUrl = value, errorMessage = null, pendingCleartextUrl = null) }
+    }
+
+    fun dismissCleartextWarning() {
+        _uiState.update { it.copy(pendingCleartextUrl = null) }
+    }
+
+    fun confirmCleartextAndProceed(context: Context) {
+        connectAndProceed(context, allowCleartext = true)
     }
 
     fun updatePairingCode(value: String) {
@@ -64,19 +73,29 @@ class SetupViewModel(
         _uiState.update { it.copy(step = SetupStep.AUTH, errorMessage = null) }
     }
 
-    fun connectAndProceed(context: Context) {
+    fun connectAndProceed(context: Context, allowCleartext: Boolean = false) {
         val rawUrl = _uiState.value.serverUrl.trim()
         if (rawUrl.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "请填写服务器地址") }
             return
         }
 
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        val normalized = try {
+            GatewayApiClient.normalizeBaseUrl(rawUrl)
+        } catch (e: Exception) {
+            _uiState.update { it.copy(errorMessage = e.message ?: "服务器地址格式无效") }
+            return
+        }
+        if (!allowCleartext && normalized.startsWith("http://", ignoreCase = true)) {
+            _uiState.update { it.copy(pendingCleartextUrl = normalized, errorMessage = null) }
+            return
+        }
+
+        _uiState.update { it.copy(isLoading = true, errorMessage = null, pendingCleartextUrl = null) }
         viewModelScope.launch {
-            val result = container.apiClient.checkHealth(rawUrl)
+            val result = container.apiClient.checkHealth(normalized)
             result.fold(
                 onSuccess = {
-                    val normalized = GatewayApiClient.normalizeBaseUrl(rawUrl)
                     val distributors = loadDistributors(context)
                     val defaultSelected = distributors.firstOrNull()?.packageName
                     _uiState.update {

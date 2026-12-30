@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -291,5 +293,25 @@ fun SetupScreen(
                 }
             }
         }
+    }
+
+    if (state.pendingCleartextUrl != null) {
+        AlertDialog(
+            onDismissRequest = vm::dismissCleartextWarning,
+            title = { Text("使用明文 HTTP 连接") },
+            text = {
+                Text("当前地址使用未加密的 HTTP 协议，配对码与设备管理请求将以明文传输。仅建议在可信内网或 VPN 环境中使用，是否继续？")
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.confirmCleartextAndProceed(context) }) {
+                    Text("仍然继续")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = vm::dismissCleartextWarning) {
+                    Text("取消")
+                }
+            },
+        )
     }
 }
