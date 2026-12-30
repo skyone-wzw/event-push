@@ -88,8 +88,8 @@ class EventEnvelopeTest {
         assertThrows(Exception::class.java) {
             PayloadFrame.unwrap(byteArrayOf(0x02, 0xFF.toByte(), 0xFE.toByte(), 0xFD.toByte()))
         }
-        // Rust-generated Brotli bomb (> 64 KiB decompressed)
-        val bomb = fromB64Url("Aqv_gQBAIiweCyR3H8AAAw")
+        // Rust-generated Brotli bomb (> 128 KiB decompressed)
+        val bomb = fromB64Url("Aqv_AQFAIiweCyR3P8AAAw")
         assertThrows(IllegalArgumentException::class.java) {
             PayloadFrame.unwrap(bomb)
         }

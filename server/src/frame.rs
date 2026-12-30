@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 
 pub const WEB_PUSH_MAX_PLAINTEXT_BYTES: usize = 3993;
 pub const BROTLI_COMPRESS_THRESHOLD: usize = 256;
-pub const MAX_DECOMPRESSED_JSON_BYTES: usize = 64 * 1024;
+pub const MAX_DECOMPRESSED_JSON_BYTES: usize = 128 * 1024;
 
 const BROTLI_QUALITY: u32 = 6;
 const BROTLI_LG_WINDOW: u32 = 22;
@@ -39,6 +39,17 @@ pub fn encode_envelope(envelope: &EventEnvelope) -> AppResult<Vec<u8>> {
 }
 
 fn encode_json_bytes(raw: &[u8]) -> AppResult<Vec<u8>> {
+    if raw.len() > MAX_DECOMPRESSED_JSON_BYTES {
+        return Err(app_error!(
+            AppErrorType::PayloadTooLarge,
+            format!(
+                "serialized payload size {} bytes exceeds maximum {} bytes",
+                raw.len(),
+                MAX_DECOMPRESSED_JSON_BYTES
+            )
+        ));
+    }
+
     let framed = if raw.len() > BROTLI_COMPRESS_THRESHOLD {
         if let Ok(compressed) = compress_brotli(raw)
             && compressed.len() < raw.len()
@@ -97,7 +108,15 @@ pub fn decode_envelope(framed: &[u8]) -> AppResult<(PayloadFormat, EventEnvelope
     let body = &framed[1..];
 
     let json_bytes = match format {
-        PayloadFormat::Json => body.to_vec(),
+        PayloadFormat::Json => {
+            if body.len() > MAX_DECOMPRESSED_JSON_BYTES {
+                return Err(app_error!(
+                    AppErrorType::Validation,
+                    "raw payload exceeds maximum allowed size"
+                ));
+            }
+            body.to_vec()
+        }
         PayloadFormat::BrotliJson => {
             let mut decompressor = brotli::Decompressor::new(body, 4096);
             let mut out = Vec::new();
@@ -243,6 +262,16 @@ mod tests {
         raw_3993.extend_from_slice(&exact_body);
         assert_eq!(raw_3993.len(), WEB_PUSH_MAX_PLAINTEXT_BYTES);
 
+        // Compressible payload between 64 KiB and 128 KiB succeeds when compressed under 3993 bytes.
+        let medium_raw = vec![b'a'; 80 * 1024];
+        let framed_medium = encode_json_bytes(&medium_raw).expect("80 KiB compressible ok");
+        assert!(framed_medium.len() <= WEB_PUSH_MAX_PLAINTEXT_BYTES);
+
+        // Compressible payload exceeding 128 KiB serialized JSON is rejected before compression.
+        let over_limit_raw = vec![b'a'; MAX_DECOMPRESSED_JSON_BYTES + 1];
+        let err_raw = encode_json_bytes(&over_limit_raw).expect_err("over 128 KiB must reject");
+        assert_eq!(err_raw.error_type, AppErrorType::PayloadTooLarge);
+
         // Build random bytes until compressed.len() == 3992 or just verify > 3993 returns PayloadTooLarge
         let mut seed: u64 = 0x1234_5678_9ABC_DEF0;
         let mut buf = Vec::with_capacity(4200);
@@ -285,7 +314,7 @@ mod tests {
         println!("CROSS_PLATFORM_BROTLI_FRAME_B64URL={}", URL_SAFE_NO_PAD.encode(&framed));
         println!("CROSS_PLATFORM_BROTLI_JSON={}", serde_json::to_string(&env).unwrap());
 
-        // Tiny Brotli bomb (> 64 KiB decompressed)
+        // Tiny Brotli bomb (> 128 KiB decompressed)
         let zeros = vec![b'a'; MAX_DECOMPRESSED_JSON_BYTES + 1024];
         let bomb = compress_brotli(&zeros).expect("compress bomb");
         let mut bomb_frame = Vec::with_capacity(1 + bomb.len());

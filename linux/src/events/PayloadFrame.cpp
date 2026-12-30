@@ -99,6 +99,12 @@ std::optional<QByteArray> unwrapPayloadFrame(const QByteArray &framed, QString *
     const QByteArray body = framed.mid(1);
     switch (formatByte) {
     case static_cast<uint8_t>(PayloadFormat::Json):
+        if (body.size() > kMaxDecompressedJsonBytes) {
+            if (errorOut) {
+                *errorOut = QStringLiteral("Raw payload exceeds maximum allowed size");
+            }
+            return std::nullopt;
+        }
         return body;
     case static_cast<uint8_t>(PayloadFormat::BrotliJson):
         return decompressBrotli(body, errorOut);

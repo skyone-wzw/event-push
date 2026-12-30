@@ -14,7 +14,7 @@ enum class PayloadFormat : uint8_t {
     BrotliJson = 0x02,
 };
 
-constexpr qsizetype kMaxDecompressedJsonBytes = 64 * 1024;
+constexpr qsizetype kMaxDecompressedJsonBytes = 128 * 1024;
 
 std::optional<QByteArray> unwrapPayloadFrame(const QByteArray &framed, QString *errorOut = nullptr);
 

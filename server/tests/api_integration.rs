@@ -1076,4 +1076,70 @@ async fn gateway_passes_unknown_type_verbatim_and_rejects_invalid_or_oversized_e
         .unwrap();
     assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(captured.lock().unwrap().len(), count_before);
+
+    // Highly compressible event between 64 KiB and 128 KiB -> 200 OK and delivered
+    let medium_body = "a".repeat(80 * 1024);
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "type": 1, "payload": { "body": medium_body } }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let pushes = captured.lock().unwrap().clone();
+    assert_eq!(pushes.len(), count_before + 1);
+    let (fmt, env) = decode_envelope(
+        &decrypt_payload(&pushes.last().unwrap().body, &keys.push_secret, &keys.push_auth).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(fmt, PayloadFormat::BrotliJson);
+    assert_eq!(env.payload["body"], medium_body);
+
+    // Compressible event > 128 KiB serialized JSON (under 256 KiB body limit) -> 413 Payload Too Large
+    let count_before_140k = captured.lock().unwrap().len();
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "type": 1, "payload": { "body": "a".repeat(140 * 1024) } }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(captured.lock().unwrap().len(), count_before_140k);
+
+    // Request body > 256 KiB DefaultBodyLimit -> 413 Payload Too Large
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {ingest_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "type": 1, "payload": { "body": "a".repeat(270 * 1024) } }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(captured.lock().unwrap().len(), count_before_140k);
 }

@@ -15,7 +15,7 @@ use crate::models::{
 use crate::pairing::{PairingRateLimiter, normalize_and_hash_code};
 use crate::pusher::Pusher;
 use axum::body::to_bytes;
-use axum::extract::{Path, Request, State};
+use axum::extract::{DefaultBodyLimit, Path, Request, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_client_ip::{ClientIp, ClientIpSource};
@@ -26,6 +26,7 @@ use std::sync::Arc;
 use tower_http::trace::TraceLayer;
 
 const MAX_CLIENT_BODY_BYTES: usize = 64 * 1024;
+const MAX_INGEST_BODY_BYTES: usize = 256 * 1024;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -58,7 +59,10 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/client/devices/{id}",
             get(get_device).patch(update_device).delete(delete_device),
         )
-        .route("/api/v1/events", post(ingest_event))
+        .route(
+            "/api/v1/events",
+            post(ingest_event).layer(DefaultBodyLimit::max(MAX_INGEST_BODY_BYTES)),
+        )
         .layer(ip_source_ext)
         .layer(TraceLayer::new_for_http())
         .with_state(state)

@@ -7,13 +7,18 @@ import java.io.ByteArrayOutputStream
 object PayloadFrame {
     const val FORMAT_JSON: Byte = 0x01
     const val FORMAT_BROTLI_JSON: Byte = 0x02
-    const val MAX_DECOMPRESSED_BYTES: Int = 64 * 1024
+    const val MAX_DECOMPRESSED_BYTES: Int = 128 * 1024
 
     fun unwrap(framed: ByteArray): ByteArray {
         require(framed.size >= 2) { "Framed payload too short" }
         val format = framed[0]
         return when (format) {
-            FORMAT_JSON -> framed.copyOfRange(1, framed.size)
+            FORMAT_JSON -> {
+                require(framed.size - 1 <= MAX_DECOMPRESSED_BYTES) {
+                    "Payload exceeds maximum allowed size"
+                }
+                framed.copyOfRange(1, framed.size)
+            }
             FORMAT_BROTLI_JSON -> decompressBrotli(framed, 1, framed.size - 1)
             else -> {
                 val hex = (format.toInt() and 0xFF).toString(16).padStart(2, '0')

@@ -179,8 +179,8 @@ private Q_SLOTS:
         QVERIFY(!unwrapPayloadFrame(QByteArray("\x03{}", 3)).has_value());
         QVERIFY(!unwrapPayloadFrame(QByteArray("\x02\xff\xfe\xfd", 4)).has_value());
 
-        // Rust-generated Brotli bomb (> 64 KiB decompressed)
-        const QByteArray bomb = fromB64Url("Aqv_gQBAIiweCyR3H8AAAw");
+        // Rust-generated Brotli bomb (> 128 KiB decompressed)
+        const QByteArray bomb = fromB64Url("Aqv_AQFAIiweCyR3P8AAAw");
         QString err;
         QVERIFY(!unwrapPayloadFrame(bomb, &err).has_value());
         QVERIFY(!err.isEmpty());
