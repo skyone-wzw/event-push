@@ -5,6 +5,13 @@ EventPush 是面向内部服务的通知系统。上游服务向 Rust 事件网�
 - [数据传输时序](docs/sequence.md)
 - [消息类型、字段说明与 curl 示例](docs/events.md)
 
+> [!IMPORTANT]
+> Vibe coding 警告
+>
+> 本项目绝大部分代码通过 Vibe coding 编写，AI 洁癖患者请绕行。
+>
+> 当前仅能保证主要设计思路、加密和密钥交换流程由人类完成。正在尝试阅读全部主要源码和加强测试。
+
 ## Rust 事件网关（`server/`）
 
 ### 环境变量
