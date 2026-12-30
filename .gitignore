@@ -10,10 +10,12 @@ server/data/
 
 # Android client
 android/.gradle/
+android/.kotlin/
 android/build/
 android/*/build/
 android/*/release/
 android/local.properties
+android/keystore.properties
 *.keystore
 *.jks
 

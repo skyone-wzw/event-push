@@ -92,6 +92,8 @@ curl -X POST http://127.0.0.1:8080/api/v1/events \
 - `403 Forbidden`：令牌无权发送请求体指定的事件 `type`。
 - `400 Bad Request`：`type` 不是正整数或请求参数不合法。
 - `413 Payload Too Large`：序列化后的 JSON 超过 128 KiB 上限，或封装后的负载超过 3993 字节上限（均不会投递给任何设备）。
+- `415 Unsupported Media Type`：请求头缺少或不是 `Content-Type: application/json`。
+- `422 Unprocessable Entity`：请求体 JSON 字段类型不合法（如 `type` 不是整数或 `payload` 不是 JSON 对象）。
 
 如果 `failed` 大于 0，在 `results` 数组中查找 `ok` 为 `false` 的记录。`results` 仅包含每台设备的 `device_id` 与布尔值 `ok`（最小脱敏信息，不向上游暴露端点 URL 或 HTTP 细节）；具体失败原因记录在网关日志与对应设备的 `last_push_status` 中。
 

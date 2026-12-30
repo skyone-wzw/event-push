@@ -106,6 +106,16 @@ export ANDROID_HOME=/path/to/Android/Sdk
 
 调试 APK 输出路径：`android/app/build/outputs/apk/debug/app-debug.apk`。
 
+构建已签名的 Release APK（已开启 R8 混淆与资源压缩）：
+
+```bash
+cp android/keystore.properties.example android/keystore.properties
+# 按需填写 storeFile / storePassword / keyAlias / keyPassword
+cd android && ./gradlew assembleRelease
+```
+
+Release APK 输出路径：`android/app/build/outputs/apk/release/app-release.apk`。
+
 安装到已连接设备：
 
 ```bash
@@ -126,7 +136,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ### 环境要求
 
 - CMake 3.24+、Ninja、C++20 编译器
-- Qt 6（`Core` / `Gui` / `Widgets` / `Quick` / `QuickControls2` / `Qml` / `Sql` / `Network` / `DBus` / `Test`）
+- Qt 6.8+（`Core` / `Gui` / `Widgets` / `Quick` / `QuickControls2` / `Qml` / `Sql` / `Network` / `DBus` / `Test`）
 - `KUnifiedPush`、`KF6Notifications`、`KF6StatusNotifierItem`、`KF6DBusAddons`、`KF6Kirigami`、`OpenSSL`、`brotli`（`libbrotlidec`）
 - 已安装并运行的 UnifiedPush 分发器（如 `kunifiedpush-distributor`）
 
