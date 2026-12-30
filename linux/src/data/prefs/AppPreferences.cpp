@@ -17,9 +17,9 @@ constexpr auto kMasterPushEnabled = "master_push_enabled";
 constexpr auto kRetentionDays = "retention_days";
 constexpr auto kMinimizeToTray = "minimize_to_tray";
 
-QString typeNotifyKey(const QString &typeKey)
+QString typeNotifyKey(int typeId)
 {
-    return QStringLiteral("type_%1_notify_enabled").arg(typeKey);
+    return QStringLiteral("type_%1_notify_enabled").arg(typeId);
 }
 
 } // namespace
@@ -58,9 +58,9 @@ AppConfig AppPreferences::config() const
     return cfg;
 }
 
-bool AppPreferences::isTypeNotifyEnabled(const QString &typeKey) const
+bool AppPreferences::isTypeNotifyEnabled(int typeId) const
 {
-    return m_settings.value(typeNotifyKey(typeKey), true).toBool();
+    return m_settings.value(typeNotifyKey(typeId), true).toBool();
 }
 
 void AppPreferences::saveRegistration(const QString &serverUrl,
@@ -130,15 +130,15 @@ void AppPreferences::setMinimizeToTray(bool enabled)
     Q_EMIT configChanged();
 }
 
-void AppPreferences::setTypeNotifyEnabled(const QString &typeKey, bool enabled)
+void AppPreferences::setTypeNotifyEnabled(int typeId, bool enabled)
 {
-    const QString key = typeNotifyKey(typeKey);
+    const QString key = typeNotifyKey(typeId);
     if (m_settings.value(key, true).toBool() == enabled) {
         return;
     }
     m_settings.setValue(key, enabled);
     m_settings.sync();
-    Q_EMIT typeNotifyEnabledChanged(typeKey, enabled);
+    Q_EMIT typeNotifyEnabledChanged(typeId, enabled);
 }
 
 void AppPreferences::clearRegistration()

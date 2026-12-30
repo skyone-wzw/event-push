@@ -26,6 +26,9 @@ find_package(KF6StatusNotifierItem REQUIRED)
 find_package(KF6DBusAddons REQUIRED)
 find_package(KF6Kirigami REQUIRED)
 find_package(OpenSSL REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(BROTLIDEC REQUIRED IMPORTED_TARGET libbrotlidec)
+pkg_check_modules(BROTLIENC IMPORTED_TARGET libbrotlienc)
 
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -44,15 +47,19 @@ add_library(eventpush_core STATIC
     src/data/db/RetentionCleaner.cpp
     src/data/network/GatewayApiClient.h
     src/data/network/GatewayApiClient.cpp
+    src/events/PayloadFrame.h
+    src/events/PayloadFrame.cpp
     src/events/EventEnvelope.h
     src/events/EventEnvelope.cpp
-    src/events/EventTypeHandler.h
+    src/events/EventTypeSpec.h
     src/events/EventTypeRegistry.h
     src/events/EventTypeRegistry.cpp
-    src/events/PlainTextEventHandler.h
-    src/events/PlainTextEventHandler.cpp
-    src/events/BackupReportEventHandler.h
-    src/events/BackupReportEventHandler.cpp
+    src/events/EventDispatcher.h
+    src/events/EventDispatcher.cpp
+    src/events/types/PlainTextEventSpec.h
+    src/events/types/PlainTextEventSpec.cpp
+    src/events/types/BackupReportEventSpec.h
+    src/events/types/BackupReportEventSpec.cpp
     src/ui/common/Formatters.h
     src/ui/common/Formatters.cpp
 )
@@ -66,6 +73,7 @@ target_link_libraries(eventpush_core PUBLIC
     Qt6::Sql
     Qt6::Network
     OpenSSL::Crypto
+    PkgConfig::BROTLIDEC
 )
 
 # Desktop application executable
@@ -202,5 +210,9 @@ endfunction()
 
 add_eventpush_test(test_crypto tests/test_crypto.cpp)
 add_eventpush_test(test_events tests/test_events.cpp)
+if(BROTLIENC_FOUND)
+    target_link_libraries(test_events PRIVATE PkgConfig::BROTLIENC)
+    target_compile_definitions(test_events PRIVATE HAVE_BROTLIENC=1)
+endif()
 add_eventpush_test(test_formatters tests/test_formatters.cpp)
 add_eventpush_test(test_repository tests/test_repository.cpp)

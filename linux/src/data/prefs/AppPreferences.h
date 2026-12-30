@@ -51,7 +51,7 @@ public:
     explicit AppPreferences(const QString &filePath, QObject *parent = nullptr);
 
     AppConfig config() const;
-    bool isTypeNotifyEnabled(const QString &typeKey) const;
+    bool isTypeNotifyEnabled(int typeId) const;
 
     void saveRegistration(const QString &serverUrl,
                           const QString &deviceId,
@@ -68,12 +68,12 @@ public:
     void setMasterPushEnabled(bool enabled);
     void setRetentionDays(int days);
     void setMinimizeToTray(bool enabled);
-    void setTypeNotifyEnabled(const QString &typeKey, bool enabled);
+    void setTypeNotifyEnabled(int typeId, bool enabled);
     void clearRegistration();
 
 Q_SIGNALS:
     void configChanged();
-    void typeNotifyEnabledChanged(const QString &typeKey, bool enabled);
+    void typeNotifyEnabledChanged(int typeId, bool enabled);
 
 private:
     mutable QSettings m_settings;

@@ -56,18 +56,20 @@ bool MessageRepository::initSchema()
         QStringLiteral(
             "CREATE TABLE IF NOT EXISTS messages ("
             "  id TEXT PRIMARY KEY NOT NULL,"
-            "  type TEXT NOT NULL,"
+            "  type INTEGER NOT NULL,"
             "  title TEXT NOT NULL,"
             "  body TEXT NOT NULL,"
             "  source TEXT,"
-            "  rawPayloadJson TEXT NOT NULL,"
+            "  payload TEXT NOT NULL,"
             "  createdAt INTEGER NOT NULL,"
             "  receivedAt INTEGER NOT NULL,"
             "  isRead INTEGER NOT NULL DEFAULT 0"
             ");"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_messages_type ON messages(type);"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_messages_createdAt ON messages(createdAt);"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_messages_receivedAt ON messages(receivedAt);"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS idx_messages_type_created "
+            "ON messages(type, createdAt DESC, receivedAt DESC);"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS idx_messages_received ON messages(receivedAt);"),
     };
 
     for (const QString &sql : statements) {
@@ -81,7 +83,7 @@ bool MessageRepository::initSchema()
     return true;
 }
 
-QList<MessageRecord> MessageRepository::listByType(const QString &type) const
+QList<MessageRecord> MessageRepository::listByType(int type) const
 {
     QList<MessageRecord> results;
     if (!m_db.isOpen()) {
@@ -90,7 +92,7 @@ QList<MessageRecord> MessageRepository::listByType(const QString &type) const
 
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral(
-        "SELECT id, type, title, body, source, rawPayloadJson, createdAt, receivedAt, isRead "
+        "SELECT id, type, title, body, source, payload, createdAt, receivedAt, isRead "
         "FROM messages "
         "WHERE type = :type "
         "ORDER BY createdAt DESC, receivedAt DESC"));
@@ -103,14 +105,14 @@ QList<MessageRecord> MessageRepository::listByType(const QString &type) const
     while (query.next()) {
         MessageRecord rec;
         rec.id = query.value(0).toString();
-        rec.type = query.value(1).toString();
+        rec.type = query.value(1).toInt();
         rec.title = query.value(2).toString();
         rec.body = query.value(3).toString();
         const QVariant sourceVar = query.value(4);
         if (!sourceVar.isNull()) {
             rec.source = sourceVar.toString();
         }
-        rec.rawPayloadJson = query.value(5).toString();
+        rec.payload = query.value(5).toString();
         rec.createdAt = query.value(6).toLongLong();
         rec.receivedAt = query.value(7).toLongLong();
         rec.isRead = query.value(8).toInt() != 0;
@@ -155,7 +157,7 @@ QList<TypeSummary> MessageRepository::listTypeSummaries() const
 
     while (query.next()) {
         TypeSummary summary;
-        summary.type = query.value(0).toString();
+        summary.type = query.value(0).toInt();
         summary.totalCount = query.value(1).toInt();
         summary.unreadCount = query.value(2).toInt();
         summary.latestTitle = query.value(3).toString();
@@ -193,8 +195,8 @@ bool MessageRepository::insertIgnore(const MessageRecord &record)
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral(
         "INSERT OR IGNORE INTO messages "
-        "(id, type, title, body, source, rawPayloadJson, createdAt, receivedAt, isRead) "
-        "VALUES (:id, :type, :title, :body, :source, :rawPayloadJson, :createdAt, :receivedAt, :isRead)"));
+        "(id, type, title, body, source, payload, createdAt, receivedAt, isRead) "
+        "VALUES (:id, :type, :title, :body, :source, :payload, :createdAt, :receivedAt, :isRead)"));
     query.bindValue(QStringLiteral(":id"), record.id);
     query.bindValue(QStringLiteral(":type"), record.type);
     query.bindValue(QStringLiteral(":title"), record.title);
@@ -204,7 +206,7 @@ bool MessageRepository::insertIgnore(const MessageRecord &record)
     } else {
         query.bindValue(QStringLiteral(":source"), QVariant(QMetaType(QMetaType::QString)));
     }
-    query.bindValue(QStringLiteral(":rawPayloadJson"), record.rawPayloadJson);
+    query.bindValue(QStringLiteral(":payload"), record.payload);
     query.bindValue(QStringLiteral(":createdAt"), record.createdAt);
     query.bindValue(QStringLiteral(":receivedAt"), record.receivedAt);
     query.bindValue(QStringLiteral(":isRead"), record.isRead ? 1 : 0);
@@ -227,7 +229,7 @@ bool MessageRepository::markAsRead(const QString &id)
         return false;
     }
 
-    QString type;
+    int type = 0;
     {
         QSqlQuery find(m_db);
         find.prepare(QStringLiteral("SELECT type FROM messages WHERE id = :id AND isRead = 0"));
@@ -235,7 +237,7 @@ bool MessageRepository::markAsRead(const QString &id)
         if (!find.exec() || !find.next()) {
             return false;
         }
-        type = find.value(0).toString();
+        type = find.value(0).toInt();
     }
 
     QSqlQuery query(m_db);
@@ -252,7 +254,7 @@ bool MessageRepository::markAsRead(const QString &id)
     return updated;
 }
 
-int MessageRepository::markAllReadByType(const QString &type)
+int MessageRepository::markAllReadByType(int type)
 {
     if (!m_db.isOpen()) {
         return 0;
@@ -277,7 +279,7 @@ bool MessageRepository::deleteById(const QString &id)
         return false;
     }
 
-    QString type;
+    int type = 0;
     {
         QSqlQuery find(m_db);
         find.prepare(QStringLiteral("SELECT type FROM messages WHERE id = :id"));
@@ -285,7 +287,7 @@ bool MessageRepository::deleteById(const QString &id)
         if (!find.exec() || !find.next()) {
             return false;
         }
-        type = find.value(0).toString();
+        type = find.value(0).toInt();
     }
 
     QSqlQuery query(m_db);
@@ -302,7 +304,7 @@ bool MessageRepository::deleteById(const QString &id)
     return deleted;
 }
 
-int MessageRepository::deleteAllByType(const QString &type)
+int MessageRepository::deleteAllByType(int type)
 {
     if (!m_db.isOpen()) {
         return 0;
@@ -335,7 +337,7 @@ int MessageRepository::deleteOlderThan(qint64 cutoffMs)
     }
     const int affected = query.numRowsAffected();
     if (affected > 0) {
-        Q_EMIT messagesChanged({});
+        Q_EMIT messagesChanged(0);
     }
     return affected;
 }

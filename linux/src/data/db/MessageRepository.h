@@ -18,7 +18,7 @@ public:
 
     bool isOpen() const;
 
-    QList<MessageRecord> listByType(const QString &type) const;
+    QList<MessageRecord> listByType(int type) const;
     QList<TypeSummary> listTypeSummaries() const;
     int totalUnreadCount() const;
 
@@ -28,14 +28,14 @@ public:
      */
     bool insertIgnore(const MessageRecord &record);
     bool markAsRead(const QString &id);
-    int markAllReadByType(const QString &type);
+    int markAllReadByType(int type);
     bool deleteById(const QString &id);
-    int deleteAllByType(const QString &type);
+    int deleteAllByType(int type);
     int deleteOlderThan(qint64 cutoffMs);
 
 Q_SIGNALS:
-    /** Emitted when messages change. Empty type means multiple types may have changed. */
-    void messagesChanged(const QString &type);
+    /** Emitted when messages change. Type 0 means multiple types may have changed. */
+    void messagesChanged(int type);
 
 private:
     bool initSchema();

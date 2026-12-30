@@ -4,10 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.skyone.eventpush.AppContainer
 import dev.skyone.eventpush.data.db.MessageEntity
-import dev.skyone.eventpush.events.BackupReportEventHandler
-import dev.skyone.eventpush.events.BackupReportPayload
-import dev.skyone.eventpush.events.BackupStatus
-import dev.skyone.eventpush.events.EventJson
+import dev.skyone.eventpush.events.types.BackupReportEventSpec
+import dev.skyone.eventpush.events.types.BackupReportPayload
+import dev.skyone.eventpush.events.types.BackupStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,14 +39,14 @@ class BackupHistoryViewModel(
     private val filterFlow = MutableStateFlow(BackupFilter.ALL)
 
     val uiState: StateFlow<BackupHistoryUiState> = combine(
-        container.messageDao.observeByType(BackupReportEventHandler.TYPE_KEY),
-        container.preferences.isTypeNotifyEnabledFlow(BackupReportEventHandler.TYPE_KEY),
+        container.messageDao.observeByType(BackupReportEventSpec.TYPE_ID),
+        container.preferences.isTypeNotifyEnabledFlow(BackupReportEventSpec.TYPE_ID),
         filterFlow,
     ) { messages, notifyEnabled, filter ->
         val allItems = messages.map { entity ->
             BackupReportItemUi(
                 entity = entity,
-                payload = EventJson.decodeBackupReportPayloadJson(entity.rawPayloadJson),
+                payload = BackupReportEventSpec.decodeJson(entity.payload),
             )
         }
         val issueCount = allItems.count { item ->
@@ -78,7 +77,7 @@ class BackupHistoryViewModel(
 
     fun setNotifyEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            container.preferences.setTypeNotifyEnabled(BackupReportEventHandler.TYPE_KEY, enabled)
+            container.preferences.setTypeNotifyEnabled(BackupReportEventSpec.TYPE_ID, enabled)
         }
     }
 
@@ -96,7 +95,7 @@ class BackupHistoryViewModel(
 
     fun clearAll() {
         viewModelScope.launch {
-            container.messageDao.deleteAllByType(BackupReportEventHandler.TYPE_KEY)
+            container.messageDao.deleteAllByType(BackupReportEventSpec.TYPE_ID)
         }
     }
 }

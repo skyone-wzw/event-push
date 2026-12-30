@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface MessageDao {
     @Query("SELECT * FROM messages WHERE type = :type ORDER BY createdAt DESC, receivedAt DESC")
-    fun observeByType(type: String): Flow<List<MessageEntity>>
+    fun observeByType(type: Int): Flow<List<MessageEntity>>
 
     @Query(
         """
@@ -43,13 +43,13 @@ interface MessageDao {
     suspend fun markAsRead(id: String)
 
     @Query("UPDATE messages SET isRead = 1 WHERE type = :type AND isRead = 0")
-    suspend fun markAllReadByType(type: String)
+    suspend fun markAllReadByType(type: Int)
 
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun deleteById(id: String)
 
     @Query("DELETE FROM messages WHERE type = :type")
-    suspend fun deleteAllByType(type: String)
+    suspend fun deleteAllByType(type: Int)
 
     @Query("DELETE FROM messages WHERE receivedAt < :cutoffMs")
     suspend fun deleteOlderThan(cutoffMs: Long): Int

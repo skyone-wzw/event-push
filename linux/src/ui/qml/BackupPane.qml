@@ -8,6 +8,10 @@ ColumnLayout {
     id: root
     spacing: Theme.margin
 
+    required property int typeId
+    required property string displayName
+    required property var listModel
+
     property var expandedIds: ({})
 
     function toggleExpanded(msgId) {
@@ -22,30 +26,30 @@ ColumnLayout {
 
     function applyHighlightIfPossible() {
         var targetId = appController.highlightMessageId
-        if (appController.activePage !== "backup_report" || targetId.length === 0) {
+        if (appController.activeEventType !== root.typeId || targetId.length === 0) {
             return
         }
-        var idx = appController.backupReportModel.indexOfId(targetId)
+        var idx = root.listModel.indexOfId(targetId)
         if (idx >= 0) {
             var next = Object.assign({}, expandedIds)
             next[targetId] = true
             expandedIds = next
             listView.positionViewAtIndex(idx, ListView.Center)
             appController.markAsRead(targetId)
-        } else if (appController.backupReportModel.filter !== 0
-                   && appController.backupReportModel.totalCount > 0) {
-            appController.backupReportModel.filter = 0
+        } else if (root.listModel.filter !== 0
+                   && root.listModel.totalCount > 0) {
+            root.listModel.filter = 0
         }
     }
 
     Connections {
         target: appController
         function onHighlightMessageIdChanged() { root.applyHighlightIfPossible() }
-        function onActivePageChanged() { root.applyHighlightIfPossible() }
+        function onActiveEventTypeChanged() { root.applyHighlightIfPossible() }
     }
 
     Connections {
-        target: appController.backupReportModel
+        target: root.listModel
         function onCountChanged() { root.applyHighlightIfPossible() }
     }
 
@@ -86,8 +90,8 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
 
         CategoryActions {
-            typeKey: "backup_report"
-            typeDisplayName: "备份通知"
+            typeId: root.typeId
+            typeDisplayName: root.displayName
             messageCount: listView.model.totalCount
             hasUnread: listView.model.hasUnread
             compact: root.width - filters.implicitWidth < Kirigami.Units.gridUnit * 13
@@ -103,7 +107,7 @@ ColumnLayout {
         Layout.rightMargin: needsScrollBar ? -Theme.margin : 0
         clip: true
         spacing: Theme.margin
-        model: appController.backupReportModel
+        model: root.listModel
         ScrollBar.vertical: ScrollBar { id: verticalBar }
 
         SecondaryLabel {

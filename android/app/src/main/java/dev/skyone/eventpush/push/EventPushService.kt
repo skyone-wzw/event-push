@@ -3,7 +3,6 @@ package dev.skyone.eventpush.push
 import android.util.Log
 import dev.skyone.eventpush.EventPushApp
 import dev.skyone.eventpush.data.network.UpdateDeviceRequest
-import dev.skyone.eventpush.events.EventJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -82,15 +81,11 @@ class EventPushService : PushService() {
                     return@launch
                 }
 
-                // Decryption layer outputs opaque bytes; payload decoding stays decoupled.
-                val plaintext: ByteArray = message.content
-                val envelope = EventJson.decodeEnvelope(plaintext)
-                val handler = container.eventTypeRegistry.find(envelope.type)
-                if (handler == null) {
-                    Log.w(TAG, "Unsupported event type: ${envelope.type}")
-                    return@launch
+                // Decryption layer outputs opaque bytes; framing & payload decoding happen in EventDispatcher.
+                val dispatched = container.eventDispatcher.dispatchFramed(message.content)
+                if (!dispatched) {
+                    Log.w(TAG, "Ignored push message with unsupported event type")
                 }
-                handler.handleIncoming(envelope)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to process incoming push message", e)
             }

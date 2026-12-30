@@ -12,14 +12,16 @@ namespace EventPush {
 CategoryListModel::CategoryListModel(EventTypeRegistry *registry,
                                      MessageRepository *repository,
                                      AppPreferences *preferences,
+                                     const QHash<int, QString> &paneSources,
                                      QObject *parent)
     : QAbstractListModel(parent)
     , m_registry(registry)
     , m_repository(repository)
     , m_preferences(preferences)
+    , m_paneSources(paneSources)
 {
     if (m_repository) {
-        connect(m_repository, &MessageRepository::messagesChanged, this, [this](const QString &) {
+        connect(m_repository, &MessageRepository::messagesChanged, this, [this](int) {
             reload();
         });
     }
@@ -27,7 +29,7 @@ CategoryListModel::CategoryListModel(EventTypeRegistry *registry,
         connect(m_preferences,
                 &AppPreferences::typeNotifyEnabledChanged,
                 this,
-                [this](const QString &, bool) {
+                [this](int, bool) {
                     reload();
                 });
     }
@@ -46,12 +48,14 @@ QVariant CategoryListModel::data(const QModelIndex &index, int role) const
     }
     const CategoryItem &item = m_items.at(index.row());
     switch (role) {
-    case TypeKeyRole:
-        return item.typeKey;
+    case TypeIdRole:
+        return item.typeId;
     case DisplayNameRole:
         return item.displayName;
     case IconNameRole:
         return item.iconName;
+    case PaneSourceRole:
+        return item.paneSource;
     case TotalCountRole:
         return item.totalCount;
     case UnreadCountRole:
@@ -70,9 +74,10 @@ QVariant CategoryListModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> CategoryListModel::roleNames() const
 {
     return {
-        {TypeKeyRole, "typeKey"},
+        {TypeIdRole, "typeId"},
         {DisplayNameRole, "displayName"},
         {IconNameRole, "iconName"},
+        {PaneSourceRole, "paneSource"},
         {TotalCountRole, "totalCount"},
         {UnreadCountRole, "unreadCount"},
         {LatestPreviewRole, "latestPreview"},
@@ -83,7 +88,7 @@ QHash<int, QByteArray> CategoryListModel::roleNames() const
 
 void CategoryListModel::reload()
 {
-    QHash<QString, TypeSummary> byType;
+    QHash<int, TypeSummary> byType;
     if (m_repository) {
         const auto summaries = m_repository->listTypeSummaries();
         for (const TypeSummary &s : summaries) {
@@ -93,19 +98,20 @@ void CategoryListModel::reload()
 
     QList<CategoryItem> next;
     if (m_registry) {
-        const auto handlers = m_registry->allHandlers();
-        next.reserve(handlers.size());
-        for (EventTypeHandler *handler : handlers) {
-            if (!handler) {
+        const auto specs = m_registry->allSpecs();
+        next.reserve(specs.size());
+        for (EventTypeSpec *spec : specs) {
+            if (!spec) {
                 continue;
             }
             CategoryItem item;
-            item.typeKey = handler->typeKey();
-            item.displayName = handler->displayName();
-            item.iconName = handler->iconName();
-            item.notifyEnabled = !m_preferences || m_preferences->isTypeNotifyEnabled(item.typeKey);
+            item.typeId = spec->typeId();
+            item.displayName = spec->displayName();
+            item.iconName = spec->iconName();
+            item.paneSource = m_paneSources.value(item.typeId);
+            item.notifyEnabled = !m_preferences || m_preferences->isTypeNotifyEnabled(item.typeId);
 
-            const auto it = byType.constFind(item.typeKey);
+            const auto it = byType.constFind(item.typeId);
             if (it != byType.constEnd()) {
                 item.totalCount = it->totalCount;
                 item.unreadCount = it->unreadCount;

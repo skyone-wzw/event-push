@@ -45,7 +45,7 @@ import dev.skyone.eventpush.ui.common.formatTimestamp
 @Composable
 fun HomeScreen(
     container: AppContainer,
-    onOpenType: (String) -> Unit,
+    onOpenType: (Int) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val vm: HomeViewModel = viewModel(
@@ -110,10 +110,10 @@ fun HomeScreen(
                 }
             }
 
-            items(state.cards, key = { it.typeKey }) { card ->
+            items(state.cards, key = { it.typeId }) { card ->
                 MessageTypeCard(
                     card = card,
-                    onClick = { onOpenType(card.typeKey) },
+                    onClick = { onOpenType(card.typeId) },
                 )
             }
         }

@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.skyone.eventpush.AppContainer
 import dev.skyone.eventpush.data.db.MessageEntity
-import dev.skyone.eventpush.events.PlainTextEventHandler
+import dev.skyone.eventpush.events.types.PlainTextEventSpec
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -20,8 +20,8 @@ class PlainTextHistoryViewModel(
     private val container: AppContainer,
 ) : ViewModel() {
     val uiState: StateFlow<PlainTextHistoryUiState> = combine(
-        container.messageDao.observeByType(PlainTextEventHandler.TYPE_KEY),
-        container.preferences.isTypeNotifyEnabledFlow(PlainTextEventHandler.TYPE_KEY),
+        container.messageDao.observeByType(PlainTextEventSpec.TYPE_ID),
+        container.preferences.isTypeNotifyEnabledFlow(PlainTextEventSpec.TYPE_ID),
     ) { messages, notifyEnabled ->
         PlainTextHistoryUiState(
             messages = messages,
@@ -35,7 +35,7 @@ class PlainTextHistoryViewModel(
 
     fun setNotifyEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            container.preferences.setTypeNotifyEnabled(PlainTextEventHandler.TYPE_KEY, enabled)
+            container.preferences.setTypeNotifyEnabled(PlainTextEventSpec.TYPE_ID, enabled)
         }
     }
 
@@ -53,7 +53,7 @@ class PlainTextHistoryViewModel(
 
     fun clearAll() {
         viewModelScope.launch {
-            container.messageDao.deleteAllByType(PlainTextEventHandler.TYPE_KEY)
+            container.messageDao.deleteAllByType(PlainTextEventSpec.TYPE_ID)
         }
     }
 }

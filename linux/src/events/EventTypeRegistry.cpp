@@ -2,24 +2,24 @@
 
 namespace EventPush {
 
-EventTypeRegistry::EventTypeRegistry(QList<EventTypeHandler *> handlers)
-    : m_handlers(std::move(handlers))
+EventTypeRegistry::EventTypeRegistry(QList<EventTypeSpec *> specs)
+    : m_specs(std::move(specs))
 {
 }
 
-EventTypeHandler *EventTypeRegistry::find(const QString &typeKey) const
+EventTypeSpec *EventTypeRegistry::find(int typeId) const
 {
-    for (EventTypeHandler *handler : m_handlers) {
-        if (handler && handler->typeKey() == typeKey) {
-            return handler;
+    for (EventTypeSpec *spec : m_specs) {
+        if (spec && spec->typeId() == typeId) {
+            return spec;
         }
     }
     return nullptr;
 }
 
-QList<EventTypeHandler *> EventTypeRegistry::allHandlers() const
+QList<EventTypeSpec *> EventTypeRegistry::allSpecs() const
 {
-    return m_handlers;
+    return m_specs;
 }
 
 } // namespace EventPush

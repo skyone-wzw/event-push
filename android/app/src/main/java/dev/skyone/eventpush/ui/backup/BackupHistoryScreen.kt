@@ -77,11 +77,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.skyone.eventpush.AppContainer
 import dev.skyone.eventpush.data.db.MessageEntity
-import dev.skyone.eventpush.events.BackupReportEventHandler
-import dev.skyone.eventpush.events.BackupReportPayload
-import dev.skyone.eventpush.events.BackupStatus
-import dev.skyone.eventpush.events.BackupTask
-import dev.skyone.eventpush.events.BackupTaskStatus
+import dev.skyone.eventpush.events.types.BackupReportEventSpec
+import dev.skyone.eventpush.events.types.BackupReportPayload
+import dev.skyone.eventpush.events.types.BackupStatus
+import dev.skyone.eventpush.events.types.BackupTask
+import dev.skyone.eventpush.events.types.BackupTaskStatus
+import dev.skyone.eventpush.ui.common.ClearMessagesConfirmDialog
+import dev.skyone.eventpush.ui.common.EventTypeSettingsSheet
 import dev.skyone.eventpush.ui.common.formatDurationSecs
 import dev.skyone.eventpush.ui.common.formatTimeRange
 import dev.skyone.eventpush.ui.common.formatTimestamp
@@ -252,95 +254,24 @@ fun BackupHistoryScreen(
     }
 
     if (showTypeSettings) {
-        val sheetState = rememberModalBottomSheetState()
-        ModalBottomSheet(
-            onDismissRequest = { showTypeSettings = false },
-            sheetState = sheetState,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = "备份通知设置",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("显示通知", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "关闭后仍保留消息记录",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = state.notifyEnabled,
-                        onCheckedChange = vm::setNotifyEnabled,
-                    )
-                }
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = state.totalCount > 0) {
-                            showTypeSettings = false
-                            showClearConfirm = true
-                        }
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = null,
-                        tint = if (state.totalCount > 0) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "清空消息记录",
-                        color = if (state.totalCount > 0) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
+        EventTypeSettingsSheet(
+            displayName = "备份通知",
+            notifyEnabled = state.notifyEnabled,
+            hasMessages = state.totalCount > 0,
+            onNotifyEnabledChange = vm::setNotifyEnabled,
+            onRequestClear = { showClearConfirm = true },
+            onDismiss = { showTypeSettings = false },
+        )
     }
 
     if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text("清空消息记录") },
-            text = { Text("将删除所有已保存的备份通知，无法恢复。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.clearAll()
-                        showClearConfirm = false
-                    },
-                ) {
-                    Text("清空", color = MaterialTheme.colorScheme.error)
-                }
+        ClearMessagesConfirmDialog(
+            displayName = "备份通知",
+            onConfirm = {
+                vm.clearAll()
+                showClearConfirm = false
             },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text("取消")
-                }
-            },
+            onDismiss = { showClearConfirm = false },
         )
     }
 }
@@ -383,8 +314,9 @@ private fun BackupReportCard(
         payload.tasks.count { it.status == BackupTaskStatus.SKIPPED }
     }
     val effectiveDuration = payload.effectiveDurationSecs()
-    val timeRange = remember(payload.startedAt, payload.finishedAt) {
-        formatTimeRange(payload.startedAt, payload.finishedAt)
+    val effectiveFinishedAt = payload.effectiveFinishedAt()
+    val timeRange = remember(payload.startedAt, effectiveFinishedAt) {
+        formatTimeRange(payload.startedAt, effectiveFinishedAt)
     }
 
     OutlinedCard(
@@ -429,7 +361,7 @@ private fun BackupReportCard(
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
-                            text = BackupReportEventHandler.statusLabel(payload.status),
+                            text = BackupReportEventSpec.statusLabel(payload.status),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = tone.onContainer,
@@ -817,10 +749,10 @@ private fun copyBackupReportToClipboard(
     payload: BackupReportPayload,
 ) {
     val text = buildString {
-        append(BackupReportEventHandler.statusLabel(payload.status))
+        append(BackupReportEventSpec.statusLabel(payload.status))
         append(" · ")
         append(payload.host)
-        formatTimeRange(payload.startedAt, payload.finishedAt)?.let { range ->
+        formatTimeRange(payload.startedAt, payload.effectiveFinishedAt())?.let { range ->
             append('\n')
             append(range)
         }

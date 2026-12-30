@@ -1,10 +1,11 @@
 pkgname=eventpush
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc='End-to-end encrypted UnifiedPush notification client for KDE Plasma'
 arch=('x86_64')
 license=('LicenseRef-proprietary')
 depends=(
+    'brotli'
     'glibc'
     'kdbusaddons'
     'kirigami'

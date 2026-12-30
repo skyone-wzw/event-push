@@ -19,19 +19,33 @@ RowLayout {
         Layout.fillHeight: true
         Layout.margins: Theme.margin
 
-        PlainTextPane {
-            anchors.fill: parent
-            visible: appController.activePage === "plain_text"
-        }
+        Repeater {
+            model: appController.categoryModel
 
-        BackupPane {
-            anchors.fill: parent
-            visible: appController.activePage === "backup_report"
+            Loader {
+                id: paneLoader
+                required property int typeId
+                required property string displayName
+                required property string paneSource
+
+                anchors.fill: parent
+                visible: appController.activeEventType === typeId
+
+                Component.onCompleted: {
+                    if (paneSource.length > 0) {
+                        setSource(Qt.resolvedUrl(paneSource), {
+                            typeId: typeId,
+                            displayName: displayName,
+                            listModel: appController.modelForType(typeId),
+                        })
+                    }
+                }
+            }
         }
 
         SettingsPane {
             anchors.fill: parent
-            visible: appController.activePage === "settings"
+            visible: appController.activeEventType === 0
         }
     }
 }

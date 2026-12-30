@@ -4,8 +4,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import dev.skyone.eventpush.events.BackupStatus
-import dev.skyone.eventpush.events.BackupTaskStatus
+import dev.skyone.eventpush.events.types.BackupStatus
+import dev.skyone.eventpush.events.types.BackupTaskStatus
 
 data class StatusTone(
     val container: Color,

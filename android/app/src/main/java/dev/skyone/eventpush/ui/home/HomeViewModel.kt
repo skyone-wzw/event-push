@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 data class MessageTypeCardUi(
-    val typeKey: String,
+    val typeId: Int,
     val displayName: String,
     val icon: ImageVector,
     val totalCount: Int,
@@ -28,14 +28,14 @@ data class HomeUiState(
 class HomeViewModel(
     container: AppContainer,
 ) : ViewModel() {
-    private val handlers = container.eventTypeRegistry.allHandlers()
+    private val specs = container.eventTypeRegistry.allSpecs()
 
     private val notifyStatesFlow = combine(
-        handlers.map { handler ->
-            container.preferences.isTypeNotifyEnabledFlow(handler.typeKey)
+        specs.map { spec ->
+            container.preferences.isTypeNotifyEnabledFlow(spec.typeId)
         },
     ) { values ->
-        handlers.mapIndexed { idx, handler -> handler.typeKey to values[idx] }.toMap()
+        specs.mapIndexed { idx, spec -> spec.typeId to values[idx] }.toMap()
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -44,8 +44,8 @@ class HomeViewModel(
         notifyStatesFlow,
     ) { config, summaries, notifyMap ->
         val summaryByType = summaries.associateBy { it.type }
-        val cards = handlers.map { handler ->
-            val summary = summaryByType[handler.typeKey]
+        val cards = specs.map { spec ->
+            val summary = summaryByType[spec.typeId]
             val preview = summary?.let { s ->
                 val title = s.latestTitle?.takeIf { it.isNotBlank() }
                 val body = s.latestBody?.takeIf { it.isNotBlank() }
@@ -56,14 +56,14 @@ class HomeViewModel(
                 }
             }
             MessageTypeCardUi(
-                typeKey = handler.typeKey,
-                displayName = handler.displayName,
-                icon = handler.icon,
+                typeId = spec.typeId,
+                displayName = spec.displayName,
+                icon = spec.icon,
                 totalCount = summary?.totalCount ?: 0,
                 unreadCount = summary?.unreadCount ?: 0,
                 latestPreview = preview,
                 latestTime = summary?.latestCreatedAt,
-                notifyEnabled = notifyMap[handler.typeKey] ?: true,
+                notifyEnabled = notifyMap[spec.typeId] ?: true,
             )
         }
         HomeUiState(

@@ -12,49 +12,31 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.skyone.eventpush.MainActivity
 import dev.skyone.eventpush.R
-import dev.skyone.eventpush.events.EventTypeHandler
-import dev.skyone.eventpush.events.PlainTextEventHandler
+import dev.skyone.eventpush.events.EventTypeSpec
 
 class NotificationHelper(private val context: Context) {
 
-    fun ensureChannels(handlers: List<EventTypeHandler>) {
+    fun ensureChannels(specs: List<EventTypeSpec>) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        handlers.forEach { handler ->
+        specs.forEach { spec ->
             val channel = NotificationChannel(
-                handler.channelId,
-                handler.channelName,
+                spec.channelId,
+                spec.channelName,
                 NotificationManager.IMPORTANCE_DEFAULT,
             )
             manager.createNotificationChannel(channel)
         }
     }
 
-    fun showPlainTextNotification(
-        channelId: String,
-        eventId: String,
-        title: String,
-        body: String,
-        source: String?,
-    ) {
-        showEventNotification(
-            eventType = PlainTextEventHandler.TYPE_KEY,
-            channelId = channelId,
-            eventId = eventId,
-            title = title,
-            body = body,
-            bigText = body,
-            source = source,
-        )
-    }
-
     fun showEventNotification(
-        eventType: String,
+        eventType: Int,
         channelId: String,
         eventId: String,
         title: String,
         body: String,
         bigText: String = body,
         source: String? = null,
+        isUrgent: Boolean = false,
     ) {
         if (ContextCompat.checkSelfPermission(
                 context,
@@ -82,7 +64,7 @@ class NotificationHelper(private val context: Context) {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(if (isUrgent) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
 

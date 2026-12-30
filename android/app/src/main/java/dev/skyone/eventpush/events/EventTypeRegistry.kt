@@ -1,11 +1,11 @@
 package dev.skyone.eventpush.events
 
 class EventTypeRegistry(
-    private val handlers: List<EventTypeHandler>,
+    private val specs: List<EventTypeSpec>,
 ) {
-    private val handlerMap: Map<String, EventTypeHandler> = handlers.associateBy { it.typeKey }
+    private val specMap: Map<Int, EventTypeSpec> = specs.associateBy { it.typeId }
 
-    fun allHandlers(): List<EventTypeHandler> = handlers
+    fun allSpecs(): List<EventTypeSpec> = specs
 
-    fun find(typeKey: String): EventTypeHandler? = handlerMap[typeKey]
+    fun find(typeId: Int): EventTypeSpec? = specMap[typeId]
 }

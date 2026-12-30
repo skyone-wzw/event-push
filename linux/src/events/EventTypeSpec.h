@@ -1,7 +1,6 @@
 #pragma once
 
-#include "events/EventEnvelope.h"
-
+#include <QJsonObject>
 #include <QString>
 
 #include <optional>
@@ -13,7 +12,7 @@ class NotificationSink
 public:
     virtual ~NotificationSink() = default;
 
-    virtual void showEventNotification(const QString &eventType,
+    virtual void showEventNotification(int eventType,
                                        const QString &eventId,
                                        const QString &title,
                                        const QString &body,
@@ -21,16 +20,24 @@ public:
                                        bool isUrgent) = 0;
 };
 
-class EventTypeHandler
+struct ParsedEvent {
+    QString title;
+    QString body;
+    QString notificationBody;
+    bool isUrgent = false;
+};
+
+class EventTypeSpec
 {
 public:
-    virtual ~EventTypeHandler() = default;
+    virtual ~EventTypeSpec() = default;
 
-    virtual QString typeKey() const = 0;
+    virtual int typeId() const = 0;
     virtual QString displayName() const = 0;
     virtual QString iconName() const = 0;
 
-    virtual bool handleIncoming(const RawEventEnvelope &envelope, QString *errorOut = nullptr) = 0;
+    virtual std::optional<ParsedEvent> parsePayload(const QJsonObject &payload,
+                                                    QString *errorOut = nullptr) const = 0;
 };
 
 } // namespace EventPush

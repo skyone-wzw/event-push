@@ -2,7 +2,6 @@
 
 #include <QByteArray>
 #include <QJsonObject>
-#include <QList>
 #include <QString>
 #include <QtTypes>
 
@@ -11,63 +10,34 @@
 namespace EventPush {
 
 struct RawEventEnvelope {
-    int v = 1;
     QString id;
-    QString type;
+    int type = 0;
     qint64 timestamp = 0;
     std::optional<QString> source;
     QJsonObject payload;
 };
 
-struct PlainTextPayload {
-    QString title;
-    QString body;
-};
-
-enum class BackupStatus {
-    Success,
-    Partial,
-    Failed,
-};
-
-enum class BackupTaskStatus {
-    Success,
-    Failed,
-    Skipped,
-};
-
-struct BackupTask {
-    QString name;
-    BackupTaskStatus status = BackupTaskStatus::Success;
-    std::optional<qint64> durationSecs;
-    std::optional<QString> message;
-};
-
-struct BackupReportPayload {
-    BackupStatus status = BackupStatus::Success;
-    QString host;
-    std::optional<qint64> startedAt;
-    std::optional<qint64> finishedAt;
-    std::optional<qint64> durationSecs;
-    std::optional<QString> message;
-    QList<BackupTask> tasks;
-
-    std::optional<qint64> effectiveDurationSecs() const;
-};
-
 namespace EventJson {
 
-std::optional<RawEventEnvelope> decodeEnvelope(const QByteArray &bytes, QString *errorOut = nullptr);
-std::optional<PlainTextPayload> decodePlainTextPayload(const RawEventEnvelope &envelope,
-                                                       QString *errorOut = nullptr);
-std::optional<BackupReportPayload> decodeBackupReportPayload(const QJsonObject &obj,
-                                                             QString *errorOut = nullptr);
-std::optional<BackupReportPayload> decodeBackupReportPayload(const RawEventEnvelope &envelope,
-                                                             QString *errorOut = nullptr);
-std::optional<BackupReportPayload> decodeBackupReportPayloadJson(const QString &rawJson);
+std::optional<RawEventEnvelope> decodeEnvelope(const QByteArray &framedBytes,
+                                               QString *errorOut = nullptr);
 
-QString backupStatusKey(BackupStatus status);
-QString backupTaskStatusKey(BackupTaskStatus status);
+bool readStrictInt64(const QJsonValue &val, qint64 &out);
+bool readStrictInt(const QJsonValue &val, int &out);
+
+// Optional field helpers return false when the field is present with an invalid type/value.
+bool optionalStrictInt64(const QJsonObject &obj,
+                         const QString &key,
+                         std::optional<qint64> &out);
+bool optionalNonNegativeInt64(const QJsonObject &obj,
+                              const QString &key,
+                              std::optional<qint64> &out);
+bool optionalStrictInt(const QJsonObject &obj,
+                       const QString &key,
+                       std::optional<int> &out);
+bool optionalTrimmedString(const QJsonObject &obj,
+                           const QString &key,
+                           std::optional<QString> &out);
 
 } // namespace EventJson
 

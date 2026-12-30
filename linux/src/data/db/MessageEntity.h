@@ -9,18 +9,18 @@ namespace EventPush {
 
 struct MessageRecord {
     QString id;
-    QString type;
+    int type = 0;
     QString title;
     QString body;
     std::optional<QString> source;
-    QString rawPayloadJson;
+    QString payload;
     qint64 createdAt = 0;
     qint64 receivedAt = 0;
     bool isRead = false;
 };
 
 struct TypeSummary {
-    QString type;
+    int type = 0;
     int totalCount = 0;
     int unreadCount = 0;
     QString latestTitle;

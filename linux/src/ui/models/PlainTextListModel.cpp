@@ -1,7 +1,7 @@
 #include "ui/models/PlainTextListModel.h"
 
 #include "data/db/MessageRepository.h"
-#include "events/PlainTextEventHandler.h"
+#include "events/types/PlainTextEventSpec.h"
 #include "ui/common/Formatters.h"
 
 #include <algorithm>
@@ -13,8 +13,8 @@ PlainTextListModel::PlainTextListModel(MessageRepository *repository, QObject *p
     , m_repository(repository)
 {
     if (m_repository) {
-        connect(m_repository, &MessageRepository::messagesChanged, this, [this](const QString &type) {
-            if (type.isEmpty() || type == QString::fromLatin1(PlainTextEventHandler::kTypeKey)) {
+        connect(m_repository, &MessageRepository::messagesChanged, this, [this](int type) {
+            if (type == 0 || type == PlainTextEventSpec::kTypeId) {
                 reload();
             }
         });
@@ -87,8 +87,7 @@ void PlainTextListModel::reload()
 {
     QList<PlainTextItem> next;
     if (m_repository) {
-        const auto records = m_repository->listByType(
-            QString::fromLatin1(PlainTextEventHandler::kTypeKey));
+        const auto records = m_repository->listByType(PlainTextEventSpec::kTypeId);
         next.reserve(records.size());
         for (const MessageRecord &rec : records) {
             PlainTextItem item;

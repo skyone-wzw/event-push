@@ -11,9 +11,10 @@ class MessageRepository;
 class RetentionCleaner;
 class GatewayApiClient;
 class NotificationHelper;
-class PlainTextEventHandler;
-class BackupReportEventHandler;
+class PlainTextEventSpec;
+class BackupReportEventSpec;
 class EventTypeRegistry;
+class EventDispatcher;
 class UnifiedPushManager;
 class TrayManager;
 
@@ -29,9 +30,10 @@ public:
     RetentionCleaner *retentionCleaner = nullptr;
     GatewayApiClient *apiClient = nullptr;
     NotificationHelper *notificationHelper = nullptr;
-    std::unique_ptr<PlainTextEventHandler> plainTextHandler;
-    std::unique_ptr<BackupReportEventHandler> backupReportHandler;
+    std::unique_ptr<PlainTextEventSpec> plainTextSpec;
+    std::unique_ptr<BackupReportEventSpec> backupReportSpec;
     std::unique_ptr<EventTypeRegistry> eventTypeRegistry;
+    std::unique_ptr<EventDispatcher> eventDispatcher;
     UnifiedPushManager *pushManager = nullptr;
     TrayManager *trayManager = nullptr;
 };

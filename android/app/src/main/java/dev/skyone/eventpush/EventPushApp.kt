@@ -8,9 +8,10 @@ import dev.skyone.eventpush.data.db.RetentionCleaner
 import dev.skyone.eventpush.data.db.RetentionWorker
 import dev.skyone.eventpush.data.network.GatewayApiClient
 import dev.skyone.eventpush.data.prefs.AppPreferences
-import dev.skyone.eventpush.events.BackupReportEventHandler
+import dev.skyone.eventpush.events.EventDispatcher
 import dev.skyone.eventpush.events.EventTypeRegistry
-import dev.skyone.eventpush.events.PlainTextEventHandler
+import dev.skyone.eventpush.events.types.BackupReportEventSpec
+import dev.skyone.eventpush.events.types.PlainTextEventSpec
 import dev.skyone.eventpush.push.NotificationHelper
 import dev.skyone.eventpush.push.RegistrationCoordinator
 import kotlinx.coroutines.CoroutineScope
@@ -29,20 +30,18 @@ class AppContainer(app: Application) {
     val registrationCoordinator = RegistrationCoordinator()
 
     val eventTypeRegistry = EventTypeRegistry(
-        handlers = listOf(
-            PlainTextEventHandler(
-                messageDao = messageDao,
-                retentionCleaner = retentionCleaner,
-                preferences = preferences,
-                notificationHelper = notificationHelper,
-            ),
-            BackupReportEventHandler(
-                messageDao = messageDao,
-                retentionCleaner = retentionCleaner,
-                preferences = preferences,
-                notificationHelper = notificationHelper,
-            ),
+        specs = listOf(
+            PlainTextEventSpec,
+            BackupReportEventSpec,
         ),
+    )
+
+    val eventDispatcher = EventDispatcher(
+        registry = eventTypeRegistry,
+        messageDao = messageDao,
+        retentionCleaner = retentionCleaner,
+        preferences = preferences,
+        notificationHelper = notificationHelper,
     )
 }
 
@@ -55,7 +54,7 @@ class EventPushApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        container.notificationHelper.ensureChannels(container.eventTypeRegistry.allHandlers())
+        container.notificationHelper.ensureChannels(container.eventTypeRegistry.allSpecs())
         RetentionWorker.schedule(this)
         appScope.launch {
             container.retentionCleaner.cleanupIfNeeded()

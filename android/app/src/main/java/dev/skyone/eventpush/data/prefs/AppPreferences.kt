@@ -43,8 +43,8 @@ class AppPreferences(private val context: Context) {
         val MASTER_PUSH_ENABLED = booleanPreferencesKey("master_push_enabled")
         val RETENTION_DAYS = intPreferencesKey("retention_days")
 
-        fun typeNotifyEnabled(typeKey: String) =
-            booleanPreferencesKey("type_${typeKey}_notify_enabled")
+        fun typeNotifyEnabled(typeId: Int) =
+            booleanPreferencesKey("type_${typeId}_notify_enabled")
     }
 
     val configFlow: Flow<AppConfig> = context.dataStore.data.map { prefs ->
@@ -61,9 +61,9 @@ class AppPreferences(private val context: Context) {
 
     val isConfiguredFlow: Flow<Boolean> = configFlow.map { it.isConfigured }
 
-    fun isTypeNotifyEnabledFlow(typeKey: String): Flow<Boolean> =
+    fun isTypeNotifyEnabledFlow(typeId: Int): Flow<Boolean> =
         context.dataStore.data.map { prefs ->
-            prefs[Keys.typeNotifyEnabled(typeKey)] ?: true
+            prefs[Keys.typeNotifyEnabled(typeId)] ?: true
         }
 
     suspend fun saveRegistration(
@@ -102,9 +102,9 @@ class AppPreferences(private val context: Context) {
         }
     }
 
-    suspend fun setTypeNotifyEnabled(typeKey: String, enabled: Boolean) {
+    suspend fun setTypeNotifyEnabled(typeId: Int, enabled: Boolean) {
         context.dataStore.edit { prefs ->
-            prefs[Keys.typeNotifyEnabled(typeKey)] = enabled
+            prefs[Keys.typeNotifyEnabled(typeId)] = enabled
         }
     }
 

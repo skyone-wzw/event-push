@@ -20,17 +20,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.skyone.eventpush.AppContainer
-import dev.skyone.eventpush.events.BackupReportEventHandler
-import dev.skyone.eventpush.events.PlainTextEventHandler
-import dev.skyone.eventpush.ui.backup.BackupHistoryScreen
-import dev.skyone.eventpush.ui.history.PlainTextHistoryScreen
 import dev.skyone.eventpush.ui.home.HomeScreen
 import dev.skyone.eventpush.ui.settings.SettingsScreen
 import dev.skyone.eventpush.ui.setup.SetupScreen
 import java.net.URLEncoder
 
 data class DeepLinkTarget(
-    val type: String,
+    val typeId: Int,
     val messageId: String?,
 )
 
@@ -38,21 +34,13 @@ private object Routes {
     const val SETUP = "setup"
     const val HOME = "home"
     const val SETTINGS = "settings"
-    const val PLAIN_TEXT_HISTORY = "history/plain_text"
-    const val PLAIN_TEXT_HISTORY_PATTERN = "$PLAIN_TEXT_HISTORY?highlightId={highlightId}"
-    const val BACKUP_HISTORY = "history/backup_report"
-    const val BACKUP_HISTORY_PATTERN = "$BACKUP_HISTORY?highlightId={highlightId}"
+    const val HISTORY_PATTERN = "history/{typeId}?highlightId={highlightId}"
 
-    fun plainTextHistory(highlightId: String? = null): String {
-        if (highlightId.isNullOrBlank()) return PLAIN_TEXT_HISTORY
+    fun history(typeId: Int, highlightId: String? = null): String {
+        val base = "history/$typeId"
+        if (highlightId.isNullOrBlank()) return base
         val encoded = URLEncoder.encode(highlightId, Charsets.UTF_8.name())
-        return "$PLAIN_TEXT_HISTORY?highlightId=$encoded"
-    }
-
-    fun backupHistory(highlightId: String? = null): String {
-        if (highlightId.isNullOrBlank()) return BACKUP_HISTORY
-        val encoded = URLEncoder.encode(highlightId, Charsets.UTF_8.name())
-        return "$BACKUP_HISTORY?highlightId=$encoded"
+        return "$base?highlightId=$encoded"
     }
 }
 
@@ -79,18 +67,10 @@ fun AppNavHost(
     LaunchedEffect(configured, deepLink) {
         if (!configured) return@LaunchedEffect
         val target = deepLink ?: return@LaunchedEffect
-        when (target.type) {
-            PlainTextEventHandler.TYPE_KEY -> {
-                navController.navigate(Routes.plainTextHistory(target.messageId)) {
-                    popUpTo(Routes.HOME) { inclusive = false }
-                    launchSingleTop = true
-                }
-            }
-            BackupReportEventHandler.TYPE_KEY -> {
-                navController.navigate(Routes.backupHistory(target.messageId)) {
-                    popUpTo(Routes.HOME) { inclusive = false }
-                    launchSingleTop = true
-                }
+        if (container.eventTypeRegistry.find(target.typeId) != null) {
+            navController.navigate(Routes.history(target.typeId, target.messageId)) {
+                popUpTo(Routes.HOME) { inclusive = false }
+                launchSingleTop = true
             }
         }
         onDeepLinkConsumed()
@@ -130,15 +110,8 @@ fun AppNavHost(
         composable(Routes.HOME) {
             HomeScreen(
                 container = container,
-                onOpenType = { typeKey ->
-                    when (typeKey) {
-                        PlainTextEventHandler.TYPE_KEY -> {
-                            navController.navigate(Routes.plainTextHistory())
-                        }
-                        BackupReportEventHandler.TYPE_KEY -> {
-                            navController.navigate(Routes.backupHistory())
-                        }
-                    }
+                onOpenType = { typeId ->
+                    navController.navigate(Routes.history(typeId))
                 },
                 onOpenSettings = {
                     navController.navigate(Routes.SETTINGS)
@@ -147,8 +120,11 @@ fun AppNavHost(
         }
 
         composable(
-            route = Routes.PLAIN_TEXT_HISTORY_PATTERN,
+            route = Routes.HISTORY_PATTERN,
             arguments = listOf(
+                navArgument("typeId") {
+                    type = NavType.IntType
+                },
                 navArgument("highlightId") {
                     type = NavType.StringType
                     nullable = true
@@ -156,30 +132,18 @@ fun AppNavHost(
                 },
             ),
         ) { backStackEntry ->
+            val typeId = backStackEntry.arguments?.getInt("typeId") ?: 0
             val highlightId = backStackEntry.arguments?.getString("highlightId")
-            PlainTextHistoryScreen(
-                container = container,
-                highlightId = highlightId,
-                onNavigateBack = { navController.popBackStack() },
-            )
-        }
-
-        composable(
-            route = Routes.BACKUP_HISTORY_PATTERN,
-            arguments = listOf(
-                navArgument("highlightId") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-            ),
-        ) { backStackEntry ->
-            val highlightId = backStackEntry.arguments?.getString("highlightId")
-            BackupHistoryScreen(
-                container = container,
-                highlightId = highlightId,
-                onNavigateBack = { navController.popBackStack() },
-            )
+            val spec = container.eventTypeRegistry.find(typeId)
+            if (spec != null) {
+                spec.HistoryScreen(
+                    container = container,
+                    highlightId = highlightId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            } else {
+                LaunchedEffect(typeId) { navController.popBackStack() }
+            }
         }
 
         composable(Routes.SETTINGS) {

@@ -3,12 +3,7 @@ IconName=dev.skyone.eventpush
 Name=EventPush
 Comment=EventPush 端到端加密通知
 
-[Event/plain_text]
-Name=纯文本消息
-Comment=收到新的纯文本推送消息
-Action=Popup
-
-[Event/backup_report]
-Name=备份通知
-Comment=收到新的备份状态报告
+[Event/message]
+Name=新消息
+Comment=收到新的推送消息
 Action=Popup

@@ -1,22 +1,21 @@
 #pragma once
 
-#include "events/EventTypeHandler.h"
+#include "events/EventTypeSpec.h"
 
 #include <QList>
-#include <QString>
 
 namespace EventPush {
 
 class EventTypeRegistry
 {
 public:
-    explicit EventTypeRegistry(QList<EventTypeHandler *> handlers = {});
+    explicit EventTypeRegistry(QList<EventTypeSpec *> specs = {});
 
-    EventTypeHandler *find(const QString &typeKey) const;
-    QList<EventTypeHandler *> allHandlers() const;
+    EventTypeSpec *find(int typeId) const;
+    QList<EventTypeSpec *> allSpecs() const;
 
 private:
-    QList<EventTypeHandler *> m_handlers;
+    QList<EventTypeSpec *> m_specs;
 };
 
 } // namespace EventPush

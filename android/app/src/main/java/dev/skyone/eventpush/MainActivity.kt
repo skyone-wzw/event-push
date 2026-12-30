@@ -49,10 +49,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun extractDeepLink(intent: Intent?): DeepLinkTarget? {
-        val type = intent?.getStringExtra(NotificationHelper.EXTRA_EVENT_TYPE) ?: return null
+        if (intent == null || !intent.hasExtra(NotificationHelper.EXTRA_EVENT_TYPE)) {
+            return null
+        }
+        val typeId = intent.getIntExtra(NotificationHelper.EXTRA_EVENT_TYPE, 0)
         val id = intent.getStringExtra(NotificationHelper.EXTRA_EVENT_ID)
         intent.removeExtra(NotificationHelper.EXTRA_EVENT_TYPE)
         intent.removeExtra(NotificationHelper.EXTRA_EVENT_ID)
-        return DeepLinkTarget(type = type, messageId = id)
+        if (typeId <= 0) {
+            return null
+        }
+        return DeepLinkTarget(typeId = typeId, messageId = id)
     }
 }

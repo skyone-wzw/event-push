@@ -9,14 +9,14 @@ NotificationHelper::NotificationHelper(QObject *parent)
 {
 }
 
-void NotificationHelper::showEventNotification(const QString &eventType,
+void NotificationHelper::showEventNotification(int eventType,
                                                const QString &eventId,
                                                const QString &title,
                                                const QString &body,
                                                const std::optional<QString> &source,
                                                bool isUrgent)
 {
-    auto *notif = new KNotification(eventType, KNotification::CloseOnTimeout, this);
+    auto *notif = new KNotification(QStringLiteral("message"), KNotification::CloseOnTimeout, this);
     notif->setComponentName(QStringLiteral("eventpush"));
     notif->setIconName(QStringLiteral("dev.skyone.eventpush"));
     notif->setTitle(title);

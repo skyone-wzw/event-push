@@ -3,8 +3,7 @@
 #include "crypto/WebPushCrypto.h"
 #include "data/network/GatewayApiClient.h"
 #include "data/prefs/AppPreferences.h"
-#include "events/EventEnvelope.h"
-#include "events/EventTypeRegistry.h"
+#include "events/EventDispatcher.h"
 
 #include <KUnifiedPush/Connector>
 
@@ -49,12 +48,12 @@ QString kdeProviderStatusText(int status)
 
 UnifiedPushManager::UnifiedPushManager(AppPreferences *preferences,
                                        GatewayApiClient *apiClient,
-                                       EventTypeRegistry *registry,
+                                       EventDispatcher *dispatcher,
                                        QObject *parent)
     : QObject(parent)
     , m_preferences(preferences)
     , m_apiClient(apiClient)
-    , m_registry(registry)
+    , m_dispatcher(dispatcher)
     , m_connector(new KUnifiedPush::Connector(QString::fromLatin1(kServiceName), this))
 {
     // IMPORTANT: Do NOT call contentEncryptionPublicKey() or contentEncryptionAuthSecret().
@@ -234,7 +233,7 @@ void UnifiedPushManager::handleEndpointChanged(const QString &endpoint)
 
 void UnifiedPushManager::handleMessageReceived(const QByteArray &rawMessage)
 {
-    if (!m_preferences || !m_registry) {
+    if (!m_preferences || !m_dispatcher) {
         return;
     }
 
@@ -251,24 +250,9 @@ void UnifiedPushManager::handleMessageReceived(const QByteArray &rawMessage)
         return;
     }
 
-    // Decryption layer outputs opaque bytes; payload decoding stays decoupled.
     QString error;
-    const auto envelopeOpt = EventJson::decodeEnvelope(decrypted.data, &error);
-    if (!envelopeOpt.has_value()) {
-        qWarning("Failed to decode event envelope: %s", qPrintable(error));
-        return;
-    }
-
-    EventTypeHandler *handler = m_registry->find(envelopeOpt->type);
-    if (!handler) {
-        qWarning("Unsupported event type: %s", qPrintable(envelopeOpt->type));
-        return;
-    }
-
-    if (!handler->handleIncoming(*envelopeOpt, &error)) {
-        qWarning("Failed to handle event %s: %s",
-                 qPrintable(envelopeOpt->id),
-                 qPrintable(error));
+    if (!m_dispatcher->dispatchFramed(decrypted.data, &error)) {
+        qWarning("Failed to process push message: %s", qPrintable(error));
         return;
     }
 

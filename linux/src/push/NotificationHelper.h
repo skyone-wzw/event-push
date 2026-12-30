@@ -1,6 +1,6 @@
 #pragma once
 
-#include "events/EventTypeHandler.h"
+#include "events/EventTypeSpec.h"
 
 #include <QObject>
 #include <QString>
@@ -15,7 +15,7 @@ class NotificationHelper : public QObject, public NotificationSink
 public:
     explicit NotificationHelper(QObject *parent = nullptr);
 
-    void showEventNotification(const QString &eventType,
+    void showEventNotification(int eventType,
                                const QString &eventId,
                                const QString &title,
                                const QString &body,
@@ -25,7 +25,7 @@ public:
     int activeCount() const { return m_activeCount; }
 
 Q_SIGNALS:
-    void notificationActivated(const QString &eventType,
+    void notificationActivated(int eventType,
                                const QString &eventId,
                                const QString &xdgActivationToken);
     void activeCountChanged(int count);

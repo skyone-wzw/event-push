@@ -19,6 +19,8 @@ pub enum AppErrorType {
     NotFound,
     /// 请求过于频繁
     TooManyRequests,
+    /// 封装后的负载超出上限
+    PayloadTooLarge,
     /// 服务端内部错误
     Internal,
 }
@@ -41,6 +43,7 @@ impl AppErrorType {
             AppErrorType::Forbidden => http::StatusCode::FORBIDDEN,
             AppErrorType::NotFound => http::StatusCode::NOT_FOUND,
             AppErrorType::TooManyRequests => http::StatusCode::TOO_MANY_REQUESTS,
+            AppErrorType::PayloadTooLarge => http::StatusCode::PAYLOAD_TOO_LARGE,
             AppErrorType::Internal => http::StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

@@ -8,21 +8,20 @@ Pane {
 
     component NavigationItem: ItemDelegate {
         id: entry
-        required property string page
+        property bool active: false
         property string preview: ""
         property string time: ""
         property int unread: 0
         property bool muted: false
         readonly property color foreground: highlighted ? palette.highlightedText : palette.text
 
-        highlighted: appController.activePage === page
+        highlighted: active
         Accessible.name: text
         topInset: 0
         bottomInset: 0
         horizontalPadding: Theme.margin
         topPadding: Theme.spacing
         bottomPadding: topPadding
-        onClicked: appController.navigateTo(page)
 
         contentItem: RowLayout {
             spacing: Theme.spacing
@@ -109,7 +108,7 @@ Pane {
             actions: [
                 Kirigami.Action {
                     text: "去开启"
-                    onTriggered: appController.navigateTo("settings")
+                    onTriggered: appController.navigateToSettings()
                 }
             ]
         }
@@ -124,7 +123,7 @@ Pane {
             ScrollBar.vertical: ScrollBar {}
 
             delegate: NavigationItem {
-                required property string typeKey
+                required property int typeId
                 required property string displayName
                 required property string iconName
                 required property int unreadCount
@@ -133,13 +132,14 @@ Pane {
                 required property bool notifyEnabled
 
                 width: categoryList.width
-                page: typeKey
+                active: appController.activeEventType === typeId
                 text: displayName
                 icon.name: iconName
                 preview: latestPreview || "暂无消息"
                 time: latestTimeText
                 unread: unreadCount
                 muted: !notifyEnabled
+                onClicked: appController.navigateToType(typeId)
             }
         }
 
@@ -149,9 +149,10 @@ Pane {
 
         NavigationItem {
             Layout.fillWidth: true
-            page: "settings"
+            active: appController.activeEventType === 0
             text: "设置"
             icon.name: "configure"
+            onClicked: appController.navigateToSettings()
         }
     }
 }

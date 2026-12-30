@@ -3,7 +3,9 @@
 #include "AppContainer.h"
 #include "data/db/MessageRepository.h"
 #include "data/prefs/AppPreferences.h"
-#include "events/PlainTextEventHandler.h"
+#include "events/EventTypeRegistry.h"
+#include "events/types/BackupReportEventSpec.h"
+#include "events/types/PlainTextEventSpec.h"
 #include "push/TrayManager.h"
 #include "ui/models/BackupReportListModel.h"
 #include "ui/models/CategoryListModel.h"
@@ -17,14 +19,28 @@ namespace EventPush {
 AppController::AppController(AppContainer *container, QObject *parent)
     : QObject(parent)
     , m_container(container)
-    , m_categoryModel(new CategoryListModel(container->eventTypeRegistry.get(),
+{
+    m_typeModels.insert(PlainTextEventSpec::kTypeId,
+                        new PlainTextListModel(container->repository, this));
+    m_typeModels.insert(BackupReportEventSpec::kTypeId,
+                        new BackupReportListModel(container->repository, this));
+
+    const QHash<int, QString> paneSources{
+        {PlainTextEventSpec::kTypeId, QStringLiteral("PlainTextPane.qml")},
+        {BackupReportEventSpec::kTypeId, QStringLiteral("BackupPane.qml")},
+    };
+
+    m_categoryModel = new CategoryListModel(container->eventTypeRegistry.get(),
                                             container->repository,
                                             container->preferences,
-                                            this))
-    , m_plainTextModel(new PlainTextListModel(container->repository, this))
-    , m_backupReportModel(new BackupReportListModel(container->repository, this))
-    , m_activePage(QString::fromLatin1(PlainTextEventHandler::kTypeKey))
-{
+                                            paneSources,
+                                            this);
+
+    const auto specs = container->eventTypeRegistry->allSpecs();
+    if (!specs.isEmpty() && specs.first()) {
+        m_activeEventType = specs.first()->typeId();
+    }
+
     connect(m_container->preferences, &AppPreferences::configChanged, this, [this]() {
         syncTrayState();
         Q_EMIT configStateChanged();
@@ -33,8 +49,8 @@ AppController::AppController(AppContainer *container, QObject *parent)
     connect(m_container->preferences,
             &AppPreferences::typeNotifyEnabledChanged,
             this,
-            [this](const QString &typeKey, bool) {
-                if (typeKey == m_activePage) {
+            [this](int typeId, bool) {
+                if (typeId == m_activeEventType) {
                     Q_EMIT activeTypeNotifyEnabledChanged();
                 }
             });
@@ -42,7 +58,7 @@ AppController::AppController(AppContainer *container, QObject *parent)
     connect(m_container->repository,
             &MessageRepository::messagesChanged,
             this,
-            [this](const QString &) {
+            [this](int) {
                 syncTrayState();
                 Q_EMIT unreadCountChanged();
             });
@@ -63,7 +79,7 @@ AppController::AppController(AppContainer *container, QObject *parent)
             &TrayManager::openSettingsRequested,
             this,
             [this]() {
-                navigateTo(QStringLiteral("settings"));
+                navigateToSettings();
                 Q_EMIT showWindowRequested({});
             });
 
@@ -80,14 +96,14 @@ bool AppController::isConfigured() const
     return m_container->preferences->config().isConfigured();
 }
 
-void AppController::setActivePage(const QString &page)
+void AppController::setActiveEventType(int typeId)
 {
-    if (m_activePage == page) {
+    if (m_activeEventType == typeId) {
         return;
     }
-    m_activePage = page;
+    m_activeEventType = typeId;
     m_highlightMessageId.clear();
-    Q_EMIT activePageChanged();
+    Q_EMIT activeEventTypeChanged();
     Q_EMIT activeTypeNotifyEnabledChanged();
     Q_EMIT highlightMessageIdChanged();
 }
@@ -104,10 +120,10 @@ bool AppController::minimizeToTray() const
 
 bool AppController::activeTypeNotifyEnabled() const
 {
-    if (m_activePage == QStringLiteral("settings")) {
+    if (m_activeEventType <= 0) {
         return true;
     }
-    return m_container->preferences->isTypeNotifyEnabled(m_activePage);
+    return m_container->preferences->isTypeNotifyEnabled(m_activeEventType);
 }
 
 int AppController::totalUnreadCount() const
@@ -115,16 +131,29 @@ int AppController::totalUnreadCount() const
     return m_container->repository->totalUnreadCount();
 }
 
-void AppController::navigateTo(const QString &page)
+QObject *AppController::modelForType(int typeId) const
 {
-    setActivePage(page);
+    return m_typeModels.value(typeId, nullptr);
 }
 
-void AppController::openDeepLink(const QString &eventType, const QString &messageId)
+void AppController::navigateToType(int typeId)
 {
-    if (m_activePage != eventType) {
-        m_activePage = eventType;
-        Q_EMIT activePageChanged();
+    setActiveEventType(typeId);
+}
+
+void AppController::navigateToSettings()
+{
+    setActiveEventType(0);
+}
+
+void AppController::openDeepLink(int eventType, const QString &messageId)
+{
+    if (eventType <= 0) {
+        return;
+    }
+    if (m_activeEventType != eventType) {
+        m_activeEventType = eventType;
+        Q_EMIT activeEventTypeChanged();
         Q_EMIT activeTypeNotifyEnabledChanged();
     }
     if (!messageId.isEmpty()) {
@@ -155,9 +184,9 @@ void AppController::markAsRead(const QString &id)
     m_container->repository->markAsRead(id);
 }
 
-void AppController::markAllRead(const QString &typeKey)
+void AppController::markAllRead(int typeId)
 {
-    const int count = m_container->repository->markAllReadByType(typeKey);
+    const int count = m_container->repository->markAllReadByType(typeId);
     if (count > 0) {
         showToast(QStringLiteral("已将 %1 条消息标为已读").arg(count));
     }
@@ -168,14 +197,14 @@ void AppController::deleteMessage(const QString &id)
     m_container->repository->deleteById(id);
 }
 
-void AppController::clearAllByType(const QString &typeKey)
+void AppController::clearAllByType(int typeId)
 {
-    m_container->repository->deleteAllByType(typeKey);
+    m_container->repository->deleteAllByType(typeId);
 }
 
-void AppController::setTypeNotifyEnabled(const QString &typeKey, bool enabled)
+void AppController::setTypeNotifyEnabled(int typeId, bool enabled)
 {
-    m_container->preferences->setTypeNotifyEnabled(typeKey, enabled);
+    m_container->preferences->setTypeNotifyEnabled(typeId, enabled);
 }
 
 void AppController::showToast(const QString &message)

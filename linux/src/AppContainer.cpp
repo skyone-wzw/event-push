@@ -4,9 +4,10 @@
 #include "data/db/RetentionCleaner.h"
 #include "data/network/GatewayApiClient.h"
 #include "data/prefs/AppPreferences.h"
-#include "events/BackupReportEventHandler.h"
+#include "events/EventDispatcher.h"
 #include "events/EventTypeRegistry.h"
-#include "events/PlainTextEventHandler.h"
+#include "events/types/BackupReportEventSpec.h"
+#include "events/types/PlainTextEventSpec.h"
 #include "push/NotificationHelper.h"
 #include "push/TrayManager.h"
 #include "push/UnifiedPushManager.h"
@@ -33,17 +34,17 @@ AppContainer::AppContainer(QObject *parent)
     apiClient = new GatewayApiClient(this);
     notificationHelper = new NotificationHelper(this);
 
-    plainTextHandler = std::make_unique<PlainTextEventHandler>(
-        repository, retentionCleaner, preferences, notificationHelper);
-    backupReportHandler = std::make_unique<BackupReportEventHandler>(
-        repository, retentionCleaner, preferences, notificationHelper);
+    plainTextSpec = std::make_unique<PlainTextEventSpec>();
+    backupReportSpec = std::make_unique<BackupReportEventSpec>();
 
     eventTypeRegistry = std::make_unique<EventTypeRegistry>(
-        QList<EventTypeHandler *>{plainTextHandler.get(), backupReportHandler.get()});
+        QList<EventTypeSpec *>{plainTextSpec.get(), backupReportSpec.get()});
+    eventDispatcher = std::make_unique<EventDispatcher>(
+        eventTypeRegistry.get(), repository, retentionCleaner, preferences, notificationHelper);
 
     // Export /org/unifiedpush/Connector immediately during AppContainer construction
     // (before QApplication::exec()) so D-Bus activation delivers queued messages reliably.
-    pushManager = new UnifiedPushManager(preferences, apiClient, eventTypeRegistry.get(), this);
+    pushManager = new UnifiedPushManager(preferences, apiClient, eventDispatcher.get(), this);
 
     trayManager = new TrayManager(this);
 }

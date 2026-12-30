@@ -8,6 +8,10 @@ ColumnLayout {
     id: root
     spacing: Theme.margin
 
+    required property int typeId
+    required property string displayName
+    required property var listModel
+
     property var expandedIds: ({})
 
     function toggleExpanded(msgId) {
@@ -22,10 +26,10 @@ ColumnLayout {
 
     function applyHighlightIfPossible() {
         var targetId = appController.highlightMessageId
-        if (appController.activePage !== "plain_text" || targetId.length === 0) {
+        if (appController.activeEventType !== root.typeId || targetId.length === 0) {
             return
         }
-        var idx = appController.plainTextModel.indexOfId(targetId)
+        var idx = root.listModel.indexOfId(targetId)
         if (idx >= 0) {
             var next = Object.assign({}, expandedIds)
             next[targetId] = true
@@ -38,11 +42,11 @@ ColumnLayout {
     Connections {
         target: appController
         function onHighlightMessageIdChanged() { root.applyHighlightIfPossible() }
-        function onActivePageChanged() { root.applyHighlightIfPossible() }
+        function onActiveEventTypeChanged() { root.applyHighlightIfPossible() }
     }
 
     Connections {
-        target: appController.plainTextModel
+        target: root.listModel
         function onCountChanged() { root.applyHighlightIfPossible() }
     }
 
@@ -56,10 +60,10 @@ ColumnLayout {
         }
 
         CategoryActions {
-            typeKey: "plain_text"
-            typeDisplayName: "纯文本消息"
+            typeId: root.typeId
+            typeDisplayName: root.displayName
             messageCount: listView.count
-            hasUnread: appController.plainTextModel.hasUnread
+            hasUnread: root.listModel.hasUnread
         }
     }
 
@@ -72,7 +76,7 @@ ColumnLayout {
         Layout.rightMargin: needsScrollBar ? -Theme.margin : 0
         clip: true
         spacing: Theme.margin
-        model: appController.plainTextModel
+        model: root.listModel
         ScrollBar.vertical: ScrollBar { id: verticalBar }
 
         SecondaryLabel {

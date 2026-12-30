@@ -64,6 +64,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.skyone.eventpush.AppContainer
 import dev.skyone.eventpush.data.db.MessageEntity
+import dev.skyone.eventpush.ui.common.ClearMessagesConfirmDialog
+import dev.skyone.eventpush.ui.common.EventTypeSettingsSheet
 import dev.skyone.eventpush.ui.common.formatTimestamp
 import kotlinx.coroutines.launch
 
@@ -170,95 +172,24 @@ fun PlainTextHistoryScreen(
     }
 
     if (showTypeSettings) {
-        val sheetState = rememberModalBottomSheetState()
-        ModalBottomSheet(
-            onDismissRequest = { showTypeSettings = false },
-            sheetState = sheetState,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = "纯文本消息设置",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("显示通知", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "关闭后仍保留消息记录",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = state.notifyEnabled,
-                        onCheckedChange = vm::setNotifyEnabled,
-                    )
-                }
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = state.messages.isNotEmpty()) {
-                            showTypeSettings = false
-                            showClearConfirm = true
-                        }
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = null,
-                        tint = if (state.messages.isNotEmpty()) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "清空消息记录",
-                        color = if (state.messages.isNotEmpty()) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
+        EventTypeSettingsSheet(
+            displayName = "纯文本消息",
+            notifyEnabled = state.notifyEnabled,
+            hasMessages = state.messages.isNotEmpty(),
+            onNotifyEnabledChange = vm::setNotifyEnabled,
+            onRequestClear = { showClearConfirm = true },
+            onDismiss = { showTypeSettings = false },
+        )
     }
 
     if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text("清空消息记录") },
-            text = { Text("将删除所有已保存的纯文本消息，无法恢复。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.clearAll()
-                        showClearConfirm = false
-                    },
-                ) {
-                    Text("清空", color = MaterialTheme.colorScheme.error)
-                }
+        ClearMessagesConfirmDialog(
+            displayName = "纯文本消息",
+            onConfirm = {
+                vm.clearAll()
+                showClearConfirm = false
             },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text("取消")
-                }
-            },
+            onDismiss = { showClearConfirm = false },
         )
     }
 }

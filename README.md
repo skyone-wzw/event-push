@@ -37,7 +37,8 @@ sequenceDiagram
 
     Note over S,C: 事件推送
     S->>G: POST /api/v1/events<br/>INGEST_TOKEN 和事件 JSON
-    G->>G: 鉴权、校验事件<br/>查询已启用的设备
+    G->>G: 鉴权、补充 id（UUID v7）与 timestamp<br/>封装帧（JSON / Brotli JSON）并透传 payload
+    G->>G: 查询已启用的设备（超 3993 字节返回 413）
     Note over G,P: 网关并发投递，以下以一台设备为例
     G->>G: 用设备公钥和 auth 按 RFC 8291<br/>（aes128gcm）加密
     G->>P: 向设备端点 POST<br/>二进制密文（Content-Encoding: aes128gcm）
@@ -48,7 +49,7 @@ sequenceDiagram
     and 客户端接收消息
         P->>D: 推送密文
         D->>C: 转交密文
-        C->>C: 解密并校验认证标签<br/>解析事件并在本地去重保存
+        C->>C: 解密并校验认证标签<br/>解包（必要时 Brotli 解压）<br/>校验事件并在本地去重保存
         C->>C: 按提醒设置显示新消息通知
     end
 ```
@@ -161,7 +162,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 - CMake 3.24+、Ninja、C++20 编译器
 - Qt 6（`Core` / `Gui` / `Widgets` / `Quick` / `QuickControls2` / `Qml` / `Sql` / `Network` / `DBus` / `Test`）
-- `KUnifiedPush`、`KF6Notifications`、`KF6StatusNotifierItem`、`KF6DBusAddons`、`KF6Kirigami`、`OpenSSL`
+- `KUnifiedPush`、`KF6Notifications`、`KF6StatusNotifierItem`、`KF6DBusAddons`、`KF6Kirigami`、`OpenSSL`、`brotli`（`libbrotlidec`）
 - 已安装并运行的 UnifiedPush 分发器（如 `kunifiedpush-distributor`）
 
 ### 构建与测试

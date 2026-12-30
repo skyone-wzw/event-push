@@ -2,7 +2,8 @@ use crate::crypto::{
     WEB_PUSH_MAX_PAYLOAD_BYTES, build_web_push_request, decode_auth, decode_p256dh,
 };
 use crate::db::{DeviceRecord, DeviceRepository};
-use crate::error::{AppErrorResultExt, AppErrorType, AppResult};
+use crate::error::AppResult;
+use crate::frame::encode_envelope;
 use crate::models::{BroadcastResponse, DeviceDeliveryResult, EventEnvelope};
 use futures::stream::{self, StreamExt};
 use reqwest::Client;
@@ -32,8 +33,7 @@ impl Pusher {
         repo: &DeviceRepository,
         envelope: &EventEnvelope,
     ) -> AppResult<BroadcastResponse> {
-        let plaintext = serde_json::to_vec(envelope)
-            .with_app_error(AppErrorType::Internal, "failed to serialize event")?;
+        let plaintext = encode_envelope(envelope)?;
 
         let devices = repo.list_enabled().await?;
         let total_devices = devices.len();

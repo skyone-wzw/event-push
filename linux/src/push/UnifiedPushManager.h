@@ -15,7 +15,7 @@ namespace EventPush {
 
 class AppPreferences;
 class GatewayApiClient;
-class EventTypeRegistry;
+class EventDispatcher;
 
 struct DistributorStatus {
     bool found = false;
@@ -40,7 +40,7 @@ public:
 
     UnifiedPushManager(AppPreferences *preferences,
                        GatewayApiClient *apiClient,
-                       EventTypeRegistry *registry,
+                       EventDispatcher *dispatcher,
                        QObject *parent = nullptr);
 
     DistributorStatus inspectDistributor() const;
@@ -64,7 +64,7 @@ private:
 
     AppPreferences *m_preferences = nullptr;
     GatewayApiClient *m_apiClient = nullptr;
-    EventTypeRegistry *m_registry = nullptr;
+    EventDispatcher *m_dispatcher = nullptr;
     KUnifiedPush::Connector *m_connector = nullptr;
 
     QTimer m_registrationTimer;

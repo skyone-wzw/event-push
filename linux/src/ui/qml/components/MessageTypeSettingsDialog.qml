@@ -6,7 +6,7 @@ import ".."
 
 Dialog {
     id: root
-    property string typeKey: ""
+    property int typeId: 0
     property string typeDisplayName: ""
     property int messageCount: 0
 
@@ -43,7 +43,7 @@ Dialog {
             Switch {
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                 checked: appController.activeTypeNotifyEnabled
-                onToggled: appController.setTypeNotifyEnabled(root.typeKey, checked)
+                onToggled: appController.setTypeNotifyEnabled(root.typeId, checked)
             }
         }
 
@@ -88,7 +88,7 @@ Dialog {
             Button {
                 flat: true
                 onClicked: {
-                    appController.clearAllByType(root.typeKey)
+                    appController.clearAllByType(root.typeId)
                     clearConfirmDialog.close()
                 }
                 contentItem: Label {

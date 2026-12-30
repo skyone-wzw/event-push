@@ -9,10 +9,8 @@ use chrono::Utc;
 use event_push_server::config::Config;
 use event_push_server::crypto::decrypt_payload;
 use event_push_server::db::{DeviceRepository, init_pool};
+use event_push_server::frame::{PayloadFormat, decode_envelope};
 use event_push_server::http_sig::{NonceCache, PAIRING_KEY_ID, sign_request_headers};
-use event_push_server::models::{
-    BackupStatus, BackupTask, BackupTaskStatus, EventEnvelope, EventPayload,
-};
 use event_push_server::pairing::{
     PairingRateLimiter, generate_pairing_code, normalize_and_hash_code,
 };
@@ -277,7 +275,7 @@ async fn ingest_auth_and_health_checks() {
                 .uri("/api/v1/events")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"type":"plain_text","payload":{"title":"t","body":"b"}}).to_string(),
+                    json!({"type":1,"payload":{"title":"t","body":"b"}}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -646,7 +644,9 @@ async fn broadcast_encrypts_per_device_and_skips_disabled() {
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({
-                        "type": "plain_text",
+                        "id": "upstream-ignored-id",
+                        "timestamp": 123,
+                        "type": 1,
                         "source": "ci",
                         "payload": {
                             "title": "Build passed",
@@ -680,26 +680,59 @@ async fn broadcast_encrypts_per_device_and_skips_disabled() {
     assert!(p2.ttl.is_some());
     assert_ne!(p1.body, p2.body);
 
-    let env1: EventEnvelope =
-        serde_json::from_slice(&decrypt_payload(&p1.body, &k1.push_secret, &k1.push_auth).unwrap())
-            .unwrap();
-    let env2: EventEnvelope =
-        serde_json::from_slice(&decrypt_payload(&p2.body, &k2.push_secret, &k2.push_auth).unwrap())
-            .unwrap();
+    let (fmt1, env1) =
+        decode_envelope(&decrypt_payload(&p1.body, &k1.push_secret, &k1.push_auth).unwrap()).unwrap();
+    let (fmt2, env2) =
+        decode_envelope(&decrypt_payload(&p2.body, &k2.push_secret, &k2.push_auth).unwrap()).unwrap();
 
+    assert_eq!(fmt1, PayloadFormat::Json);
+    assert_eq!(fmt2, PayloadFormat::Json);
     assert_eq!(env1, env2);
-    assert_eq!(env1.v, 1);
+    assert_ne!(env1.id, "upstream-ignored-id");
+    assert_eq!(
+        Uuid::parse_str(&env1.id).unwrap().get_version(),
+        Some(uuid::Version::SortRand)
+    );
+    assert!(env1.timestamp > 1_700_000_000_000);
     assert_eq!(env1.source.as_deref(), Some("ci"));
+    assert_eq!(env1.kind, 1);
+    assert_eq!(
+        env1.payload,
+        serde_json::from_value(json!({
+            "title": "Build passed",
+            "body": "Pipeline #42 finished"
+        }))
+        .unwrap()
+    );
     assert!(decrypt_payload(&p1.body, &k2.push_secret, &k2.push_auth).is_err());
 }
 
 #[tokio::test]
-async fn broadcast_backup_report_and_auto_computes_duration() {
+async fn broadcast_large_backup_report_uses_brotli_and_passes_payload_verbatim() {
     let (app, repo) = setup_app().await;
     let (mock_base, captured) = start_mock_push_server().await;
     let keys = generate_device_keys();
 
     let _id = register_device_helper(&app, &repo, "pixel", &format!("{mock_base}/backup-topic"), &keys).await;
+
+    let tasks: Vec<Value> = (0..10)
+        .map(|i| {
+            json!({
+                "name": format!("task-{i:02}"),
+                "status": if i == 1 { 1 } else if i == 2 { 2 } else { 0 },
+                "duration_secs": 3 + i,
+                "message": "backup status message"
+            })
+        })
+        .collect();
+    let payload_obj = json!({
+        "status": 1,
+        "host": " server-01 ",
+        "started_at": 1735264800,
+        "duration_secs": 20,
+        "message": "  ",
+        "tasks": tasks
+    });
 
     let res = app
         .clone()
@@ -711,20 +744,9 @@ async fn broadcast_backup_report_and_auto_computes_duration() {
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({
-                        "type": "backup_report",
-                        "source": "backup-cron",
-                        "payload": {
-                            "status": "failed",
-                            "host": " server-01 ",
-                            "started_at": 1735264800,
-                            "finished_at": 1735264820,
-                            "message": "  ",
-                            "tasks": [
-                                { "name": "database", "status": "success", "duration_secs": 3 },
-                                { "name": "files", "status": "failed", "duration_secs": 15, "message": " exit=1 " },
-                                { "name": "config", "status": "skipped", "message": "disabled" }
-                            ]
-                        }
+                        "type": 2,
+                        "source": " backup-cron ",
+                        "payload": payload_obj
                     })
                     .to_string(),
                 ))
@@ -740,81 +762,77 @@ async fn broadcast_backup_report_and_auto_computes_duration() {
     let pushes = captured.lock().unwrap().clone();
     assert_eq!(pushes.len(), 1);
     assert_eq!(pushes[0].content_encoding.as_deref(), Some("aes128gcm"));
-    let env: EventEnvelope = serde_json::from_slice(
-        &decrypt_payload(&pushes[0].body, &keys.push_secret, &keys.push_auth).unwrap(),
-    )
-    .unwrap();
+    let (fmt, env) =
+        decode_envelope(&decrypt_payload(&pushes[0].body, &keys.push_secret, &keys.push_auth).unwrap())
+            .unwrap();
+    assert_eq!(fmt, PayloadFormat::BrotliJson);
     assert_eq!(env.source.as_deref(), Some("backup-cron"));
-    assert_eq!(
-        env.payload,
-        EventPayload::BackupReport {
-            status: BackupStatus::Failed,
-            host: "server-01".to_string(),
-            started_at: Some(1735264800),
-            finished_at: Some(1735264820),
-            duration_secs: Some(20),
-            message: None,
-            tasks: vec![
-                BackupTask {
-                    name: "database".to_string(),
-                    status: BackupTaskStatus::Success,
-                    duration_secs: Some(3),
-                    message: None,
-                },
-                BackupTask {
-                    name: "files".to_string(),
-                    status: BackupTaskStatus::Failed,
-                    duration_secs: Some(15),
-                    message: Some("exit=1".to_string()),
-                },
-                BackupTask {
-                    name: "config".to_string(),
-                    status: BackupTaskStatus::Skipped,
-                    duration_secs: None,
-                    message: Some("disabled".to_string()),
-                },
-            ],
-        }
-    );
+    assert_eq!(env.kind, 2);
+    // Gateway passes payload through verbatim without trimming or modifying fields.
+    assert_eq!(Value::Object(env.payload), payload_obj);
 }
 
 #[tokio::test]
-async fn backup_report_validation_rejects_invalid_payloads() {
-    let (app, _) = setup_app().await;
+async fn gateway_passes_unknown_type_verbatim_and_rejects_invalid_or_oversized_events() {
+    let (app, repo) = setup_app().await;
+    let (mock_base, captured) = start_mock_push_server().await;
+    let keys = generate_device_keys();
+    let _id = register_device_helper(&app, &repo, "dev", &format!("{mock_base}/u"), &keys).await;
 
-    let validation_cases = vec![
-        json!({
-            "type": "backup_report",
-            "payload": { "status": "success", "host": "   " }
-        }),
-        json!({
-            "type": "backup_report",
-            "payload": {
-                "status": "success",
-                "host": "server-01",
-                "tasks": [{ "name": " ", "status": "success" }]
-            }
-        }),
-        json!({
-            "type": "backup_report",
-            "payload": {
-                "status": "success",
-                "host": "server-01",
-                "started_at": 100,
-                "finished_at": 90
-            }
-        }),
-        json!({
-            "type": "backup_report",
-            "payload": {
-                "status": "success",
-                "host": "server-01",
-                "started_at": -1
-            }
-        }),
-    ];
+    // Unknown future event type passes through verbatim.
+    let custom_payload = json!({ "nested": { "flag": true }, "items": [1, 2, 3] });
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "type": 99,
+                        "source": "   ",
+                        "payload": custom_payload
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let pushes = captured.lock().unwrap().clone();
+    assert_eq!(pushes.len(), 1);
+    let (_, env) =
+        decode_envelope(&decrypt_payload(&pushes[0].body, &keys.push_secret, &keys.push_auth).unwrap())
+            .unwrap();
+    assert_eq!(env.kind, 99);
+    assert!(env.source.is_none());
+    assert_eq!(Value::Object(env.payload), custom_payload);
 
-    for payload in validation_cases {
+    // type = 0 -> 400 Bad Request
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "type": 0, "payload": {} }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+
+    // Non-integer type / non-object payload -> 422 Unprocessable Entity
+    for bad in [
+        json!({ "type": "plain_text", "payload": {} }),
+        json!({ "type": 1, "payload": "not an object" }),
+        json!({ "type": 1, "payload": [1, 2, 3] }),
+    ] {
         let res = app
             .clone()
             .oneshot(
@@ -823,11 +841,40 @@ async fn backup_report_validation_rejects_invalid_payloads() {
                     .uri("/api/v1/events")
                     .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
                     .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(payload.to_string()))
+                    .body(Body::from(bad.to_string()))
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(res.status(), StatusCode::BAD_REQUEST, "payload: {payload}");
+        assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY, "bad: {bad}");
     }
+
+    // Oversized incompressible payload -> 413 Payload Too Large and no push sent
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    let hex = b"0123456789abcdef";
+    let mut noise = String::with_capacity(12_000);
+    for _ in 0..12_000 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        noise.push(hex[(state & 0x0f) as usize] as char);
+    }
+    let count_before = captured.lock().unwrap().len();
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/events")
+                .header(header::AUTHORIZATION, format!("Bearer {INGEST_TOKEN}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "type": 1, "payload": { "body": noise } }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(captured.lock().unwrap().len(), count_before);
 }

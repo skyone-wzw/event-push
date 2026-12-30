@@ -1,8 +1,7 @@
 #include "ui/models/BackupReportListModel.h"
 
 #include "data/db/MessageRepository.h"
-#include "events/BackupReportEventHandler.h"
-#include "events/EventEnvelope.h"
+#include "events/types/BackupReportEventSpec.h"
 #include "ui/common/Formatters.h"
 
 #include <QVariantMap>
@@ -14,10 +13,10 @@ namespace {
 
 QString buildCopyText(const MessageRecord &entity, const BackupReportPayload &payload)
 {
-    QString out = BackupReportEventHandler::buildSummaryTitle(payload);
+    QString out = BackupReportEventSpec::buildSummaryTitle(payload);
     out.append(QLatin1Char('\n'));
-    out.append(BackupReportEventHandler::buildNotificationBigText(payload));
-    const auto range = Formatters::formatTimeRange(payload.startedAt, payload.finishedAt);
+    out.append(BackupReportEventSpec::buildNotificationBigText(payload));
+    const auto range = Formatters::formatTimeRange(payload.startedAt, payload.effectiveFinishedAt());
     if (range.has_value()) {
         out.append(QStringLiteral("\n时间：%1").arg(*range));
     }
@@ -34,8 +33,8 @@ BackupReportListModel::BackupReportListModel(MessageRepository *repository, QObj
     , m_repository(repository)
 {
     if (m_repository) {
-        connect(m_repository, &MessageRepository::messagesChanged, this, [this](const QString &type) {
-            if (type.isEmpty() || type == QString::fromLatin1(BackupReportEventHandler::kTypeKey)) {
+        connect(m_repository, &MessageRepository::messagesChanged, this, [this](int type) {
+            if (type == 0 || type == BackupReportEventSpec::kTypeId) {
                 reload();
             }
         });
@@ -144,8 +143,7 @@ void BackupReportListModel::reload()
     int issues = 0;
 
     if (m_repository) {
-        const auto records = m_repository->listByType(
-            QString::fromLatin1(BackupReportEventHandler::kTypeKey));
+        const auto records = m_repository->listByType(BackupReportEventSpec::kTypeId);
         nextAll.reserve(records.size());
 
         for (const MessageRecord &rec : records) {
@@ -160,24 +158,24 @@ void BackupReportListModel::reload()
             item.fallbackBody = rec.body;
             item.copyText = QStringLiteral("%1\n%2").arg(item.fallbackTitle, item.fallbackBody);
 
-            const auto payloadOpt = EventJson::decodeBackupReportPayloadJson(rec.rawPayloadJson);
+            const auto payloadOpt = BackupReportEventSpec::decodeJson(rec.payload);
             if (payloadOpt.has_value()) {
                 const BackupReportPayload &p = *payloadOpt;
                 item.hasParsedPayload = true;
-                item.status = EventJson::backupStatusKey(p.status);
-                item.statusLabel = BackupReportEventHandler::statusLabel(p.status);
+                item.status = BackupReportEventSpec::backupStatusKey(p.status);
+                item.statusLabel = BackupReportEventSpec::statusLabel(p.status);
                 item.host = p.host;
                 const auto durOpt = p.effectiveDurationSecs();
                 if (durOpt.has_value()) {
                     item.durationText = Formatters::formatDurationSecs(*durOpt);
                 }
                 item.topMessage = p.message.value_or(QString()).trimmed();
-                item.timeRangeText = Formatters::formatTimeRange(p.startedAt, p.finishedAt)
+                item.timeRangeText = Formatters::formatTimeRange(p.startedAt, p.effectiveFinishedAt())
                     .value_or(QString());
                 for (const BackupTask &task : p.tasks) {
                     QVariantMap taskMap;
                     taskMap.insert(QStringLiteral("name"), task.name);
-                    taskMap.insert(QStringLiteral("status"), EventJson::backupTaskStatusKey(task.status));
+                    taskMap.insert(QStringLiteral("status"), BackupReportEventSpec::backupTaskStatusKey(task.status));
                     taskMap.insert(QStringLiteral("durationText"),
                                    task.durationSecs.has_value()
                                        ? Formatters::formatDurationSecs(*task.durationSecs)

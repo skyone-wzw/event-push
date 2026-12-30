@@ -6,7 +6,7 @@ import ".."
 
 RowLayout {
     id: root
-    required property string typeKey
+    required property int typeId
     required property string typeDisplayName
     required property int messageCount
     required property bool hasUnread
@@ -21,7 +21,7 @@ RowLayout {
         ToolTip.text: text
         ToolTip.visible: root.compact && hovered
         ToolTip.delay: Kirigami.Units.toolTipDelay
-        onClicked: appController.markAllRead(root.typeKey)
+        onClicked: appController.markAllRead(root.typeId)
     }
 
     ToolButton {
@@ -36,7 +36,7 @@ RowLayout {
 
     MessageTypeSettingsDialog {
         id: typeSettingsDialog
-        typeKey: root.typeKey
+        typeId: root.typeId
         typeDisplayName: root.typeDisplayName
         messageCount: root.messageCount
     }

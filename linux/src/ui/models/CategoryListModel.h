@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QHash>
 #include <QList>
 #include <QString>
 
@@ -11,9 +12,10 @@ class MessageRepository;
 class AppPreferences;
 
 struct CategoryItem {
-    QString typeKey;
+    int typeId = 0;
     QString displayName;
     QString iconName;
+    QString paneSource;
     int totalCount = 0;
     int unreadCount = 0;
     QString latestPreview;
@@ -26,9 +28,10 @@ class CategoryListModel : public QAbstractListModel
     Q_OBJECT
 public:
     enum Roles {
-        TypeKeyRole = Qt::UserRole + 1,
+        TypeIdRole = Qt::UserRole + 1,
         DisplayNameRole,
         IconNameRole,
+        PaneSourceRole,
         TotalCountRole,
         UnreadCountRole,
         LatestPreviewRole,
@@ -39,6 +42,7 @@ public:
     CategoryListModel(EventTypeRegistry *registry,
                       MessageRepository *repository,
                       AppPreferences *preferences,
+                      const QHash<int, QString> &paneSources,
                       QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
@@ -51,6 +55,7 @@ private:
     EventTypeRegistry *m_registry = nullptr;
     MessageRepository *m_repository = nullptr;
     AppPreferences *m_preferences = nullptr;
+    QHash<int, QString> m_paneSources;
     QList<CategoryItem> m_items;
 };
 

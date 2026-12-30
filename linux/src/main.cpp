@@ -178,7 +178,7 @@ int main(int argc, char *argv[])
     QObject::connect(container.notificationHelper,
                      &EventPush::NotificationHelper::notificationActivated,
                      &app,
-                     [&](const QString &eventType,
+                     [&](int eventType,
                          const QString &eventId,
                          const QString &xdgToken) {
                          backgroundExitTimer.stop();
